@@ -868,8 +868,9 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-gray-900 font-sans selection:bg-primary/20 flex flex-col">
+      <div className={selectedProfileForModal ? 'print:hidden flex-1 flex flex-col' : 'flex-1 flex flex-col'}>
       {/* 2. NAVBAR */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-primary/10 shadow-xs">
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-primary/10 shadow-xs print:hidden">
         <div className="max-w-6xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
           <Link href="/" className="inline-flex items-center gap-1.5 sm:gap-2 group shrink-0">
             <BrandLogo size="md" />
@@ -1964,6 +1965,7 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+      </div>
 
       {/* Slide-over Profile Drawer from the Right */}
       <ProfileDrawer
@@ -1978,128 +1980,15 @@ export default function LandingPage() {
       {/* Full Biodata Modal Overlay */}
       {selectedProfileForModal && (
         <div
-          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm overflow-y-auto p-2 sm:p-4 flex items-start justify-center"
+          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm overflow-y-auto p-2 sm:p-4 flex items-start justify-center print:static print:bg-white print:p-0 print:overflow-visible"
           onClick={() => setSelectedProfileForModal(null)}
         >
           <div
-            className="relative max-w-4xl w-full my-4 sm:my-8 bg-white rounded-3xl shadow-2xl overflow-hidden"
+            className="relative max-w-4xl w-full my-4 sm:my-8 bg-white rounded-3xl shadow-2xl overflow-hidden print:my-0 print:shadow-none print:rounded-none"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Decision & Action Header Bar */}
-            <div className="sticky top-0 z-50 bg-gray-900/95 backdrop-blur-md text-white px-3 sm:px-5 py-2.5 sm:py-3 border-b border-[#D4AF37]/30 flex flex-wrap items-center justify-between gap-2.5 shadow-md">
-              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-primary text-white border border-[#D4AF37]/40 shrink-0">
-                  {selectedProfileForModal?.displayId || selectedProfileForModal?.registrationId || 'NM-PROFILE'}
-                </span>
-                <span className="font-bold text-xs sm:text-sm text-gray-100 truncate max-w-[140px] sm:max-w-xs">
-                  {selectedProfileForModal?.name || selectedProfileForModal?.fullName || 'Candidate Biodata'}
-                </span>
-                {selectedProfileForModal?.isDummy && (
-                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black text-amber-200 bg-amber-900/70 border border-amber-500/40 px-2 py-0.5 rounded-full shrink-0">
-                    <Sparkles className="w-3 h-3 text-amber-300" />
-                    <span>{language === 'TA' ? 'மாதிரி வரன்' : 'Demo Profile'}</span>
-                  </span>
-                )}
-                {profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'SHORTLISTED' && (
-                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black text-rose-300 bg-rose-950/80 border border-rose-500/40 px-2 py-0.5 rounded-full shrink-0">
-                    <Heart className="w-3 h-3 fill-rose-400 text-rose-400" />
-                    <span>{language === 'TA' ? 'விருப்பப்பட்டியல்' : 'Shortlisted'}</span>
-                  </span>
-                )}
-                {profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'HOLD' && (
-                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded-full shrink-0">
-                    <Clock className="w-3 h-3 text-amber-400" />
-                    <span>{language === 'TA' ? 'பரிசீலனையில்' : 'On Hold'}</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateDecision(
-                      selectedProfileForModal,
-                      profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'SHORTLISTED'
-                        ? null
-                        : 'SHORTLISTED'
-                    )
-                  }
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'SHORTLISTED'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
-                    }`}
-                  title={language === 'TA' ? 'விருப்பப்பட்டியலில் சேர்க்க / நீக்க' : 'Toggle Shortlist'}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'SHORTLISTED'
-                      ? 'fill-white'
-                      : 'text-rose-400'
-                      }`}
-                  />
-                  <span>
-                    {profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'SHORTLISTED'
-                      ? (language === 'TA' ? 'விருப்பமானது ✓' : 'Shortlisted ✓')
-                      : (language === 'TA' ? 'விருப்பம் (Shortlist)' : 'Shortlist')}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateDecision(
-                      selectedProfileForModal,
-                      profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'HOLD'
-                        ? null
-                        : 'HOLD'
-                    )
-                  }
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'HOLD'
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
-                    }`}
-                  title={language === 'TA' ? 'பரிசீலனையில் வைக்க' : 'Put on Hold'}
-                >
-                  <Clock
-                    className={`w-3.5 h-3.5 ${profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'HOLD'
-                      ? 'text-white'
-                      : 'text-amber-400'
-                      }`}
-                  />
-                  <span>
-                    {profileDecisions[getProfileKey(selectedProfileForModal)]?.status === 'HOLD'
-                      ? (language === 'TA' ? 'பரிசீலனையில் ✓' : 'On Hold ✓')
-                      : 'Hold'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const prof = selectedProfileForModal;
-                    setSelectedProfileForModal(null);
-                    handleUpdateDecision(prof, 'REMOVED');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 hover:bg-rose-900/80 text-rose-300 hover:text-white border border-rose-500/30 transition-all cursor-pointer"
-                  title={language === 'TA' ? 'பட்டியலிலிருந்து நீக்க (இனி காட்டப்படாது)' : 'Remove from list (Hide profile)'}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{language === 'TA' ? 'நீக்கு (Remove)' : 'Remove'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedProfileForModal(null)}
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center font-bold transition-all cursor-pointer ml-0.5"
-                  title={language === 'TA' ? 'மூடுக' : 'Close'}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
             {!isLoggedIn && (
-              <div className="bg-amber-50 px-4 py-2.5 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="bg-amber-50 px-4 py-2.5 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
                 <span className="text-amber-900 font-semibold flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#800020] shrink-0" />
                   <span>
