@@ -374,8 +374,8 @@ export function Step3Expectations({
                         }
                       }}
                       className={`min-h-[44px] py-2 px-2.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${watchCareerType === c.id
-                          ? 'bg-primary text-white border-primary shadow-xs'
-                          : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                        ? 'bg-primary text-white border-primary shadow-xs'
+                        : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
                         }`}
                     >
                       {language === 'TA' ? c.nameTa : c.nameEn}
@@ -397,8 +397,8 @@ export function Step3Expectations({
                         type="button"
                         onClick={() => toggleSector(sector.id)}
                         className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${isSelected
-                            ? 'bg-primary text-white border-primary shadow-xs ring-2 ring-[#D4AF37]/50'
-                            : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:border-primary/40'
+                          ? 'bg-primary text-white border-primary shadow-xs ring-2 ring-[#D4AF37]/50'
+                          : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:border-primary/40'
                           }`}
                       >
                         {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />}
@@ -551,10 +551,10 @@ export function Step3Expectations({
                       disabled={isDisabled}
                       onClick={() => toggleKulam(kulam)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${isDisabled
-                          ? 'bg-rose-50 text-rose-400 border-rose-200 line-through cursor-not-allowed opacity-70'
-                          : isSelected
-                            ? 'bg-primary text-white border-primary shadow-2xs cursor-pointer'
-                            : 'bg-white text-gray-700 border-gray-200 hover:border-primary/40 cursor-pointer'
+                        ? 'bg-rose-50 text-rose-400 border-rose-200 line-through cursor-not-allowed opacity-70'
+                        : isSelected
+                          ? 'bg-primary text-white border-primary shadow-2xs cursor-pointer'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-primary/40 cursor-pointer'
                         }`}
                       title={isDisabled ? (language === 'TA' ? 'சொந்த குலம் (தவிர்க்கப்பட்டது)' : 'Self Kulam (Excluded)') : formatKoottamLabel(kulam, language)}
                     >
@@ -592,8 +592,8 @@ export function Step3Expectations({
                     type="button"
                     onClick={() => togglePoruthaNakshatra(nak.value)}
                     className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all border cursor-pointer ${isSelected
-                        ? 'bg-[#D4AF37] text-gray-950 border-[#D4AF37] shadow-xs'
-                        : 'bg-white text-gray-700 border-gray-200 hover:border-primary/40'
+                      ? 'bg-[#D4AF37] text-gray-950 border-[#D4AF37] shadow-xs'
+                      : 'bg-white text-gray-700 border-gray-200 hover:border-primary/40'
                       }`}
                   >
                     {language === 'TA' ? nak.ta : nak.en}
@@ -646,10 +646,9 @@ export function Step3Expectations({
                   key={la.id}
                   type="button"
                   onClick={() => setValue('livingAreaType', la.id as any)}
-                  className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${
-                    watchLivingArea === la.id
-                      ? 'bg-primary text-white border-primary shadow-xs'
-                      : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${watchLivingArea === la.id
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
                     }`}
                 >
                   {language === 'TA' ? la.nameTa : la.nameEn}

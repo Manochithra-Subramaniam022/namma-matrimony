@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, nextId });
   } catch (err: any) {
     console.error('API GET /api/register error:', err);
-    return NextResponse.json({ success: false, nextId: 'nm-0001', error: err.message });
+    return NextResponse.json({ success: false, nextId: 'NM-0001', error: err.message });
   }
 }
 

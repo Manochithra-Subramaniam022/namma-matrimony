@@ -569,12 +569,12 @@ export default function LandingPage() {
     return (
       <div
         key={p.id || pDisplayId}
-        className="bg-gradient-to-br from-[#7A001E] via-[#8A0022] to-[#5A0014] rounded-2xl border-2 border-[#D4AF37]/50 shadow-lg hover:shadow-2xl hover:border-[#D4AF37] transition-all overflow-hidden flex flex-col justify-between group text-white"
+        className="h-full bg-gradient-to-br from-[#7A001E] via-[#8A0022] to-[#5A0014] rounded-2xl border-2 border-[#D4AF37]/50 shadow-lg hover:shadow-2xl hover:border-[#D4AF37] transition-all overflow-hidden flex flex-col group text-white"
       >
-        <div className="p-4 sm:p-5 space-y-3">
+        <div className="flex-1 flex flex-col p-4 sm:p-5 space-y-3">
           {/* Top Bar with ID and Status Badges */}
-          <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
-            <span className="font-mono text-xs font-black text-[#D4AF37] bg-white/10 px-2.5 py-1 rounded-full border border-white/20">
+          <div className="flex items-start justify-between gap-2 border-b border-white/15 pb-2.5">
+            <span className="font-mono text-xs font-black text-[#D4AF37] bg-white/10 px-2.5 py-1 rounded-full border border-white/20 whitespace-nowrap shrink-0">
               {pDisplayId}
             </span>
             <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -627,9 +627,11 @@ export default function LandingPage() {
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-amber-200/60 p-1">
+                <div className="w-full h-full flex flex-col items-center justify-center text-amber-200/60 p-1.5 text-center">
                   <User className="w-8 h-8 text-[#D4AF37]" />
-                  <span className="text-[9px] font-bold text-gray-300 mt-1">Photo Protected</span>
+                  <span className="text-[9px] font-bold text-gray-300 mt-1 leading-tight">
+                    {language === 'TA' ? 'புகைப்படம் பாதுகாக்கப்பட்டது' : 'Photo Protected'}
+                  </span>
                 </div>
               )}
             </div>
@@ -639,7 +641,7 @@ export default function LandingPage() {
                 {pName}
               </h4>
               <p className="text-xs font-bold text-amber-100/90">
-                {pAge ? `${pAge} வயது` : ''} {pHeight ? `• ${pHeight}` : ''}
+                {pAge ? `${pAge} ${language === 'TA' ? 'வயது' : 'yrs'}` : ''} {pHeight ? `• ${pHeight}` : ''}
               </p>
               <p className="text-xs text-amber-200/80 font-semibold truncate">
                 {pCaste} {pKoottam ? `• ${pKoottam.includes('Discuss') ? (language === 'TA' ? 'நேரில் பேசிக்கொள்ளலாம்' : 'Discuss') : pKoottam}` : ''}
@@ -661,7 +663,7 @@ export default function LandingPage() {
               <div className="flex items-center gap-1.5 truncate">
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                 <span className="truncate font-medium">
-                  {pRasi ? `${pRasi} ராசி` : ''} {pNakshatra ? `• ${pNakshatra}` : ''}
+                  {pRasi ? `${pRasi} ${language === 'TA' ? 'ராசி' : 'Rasi'}` : ''} {pNakshatra ? `• ${pNakshatra}` : ''}
                 </span>
               </div>
             )}
@@ -669,15 +671,23 @@ export default function LandingPage() {
 
           {/* Parents Snippet if available */}
           {(pFather || pMother) && (
-            <div className="text-[11px] text-amber-100/80 border-t border-white/10 pt-1.5 flex flex-wrap gap-x-2">
-              {pFather && <span>தந்தை: <strong className="text-white">{pFather}</strong></span>}
-              {pMother && <span>தாய்: <strong className="text-white">{pMother}</strong></span>}
+            <div className="mt-auto text-[11px] text-amber-100/80 border-t border-white/10 pt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {pFather && (
+                <span className="truncate max-w-full">
+                  {language === 'TA' ? 'தந்தை:' : 'Father:'} <strong className="text-white">{pFather}</strong>
+                </span>
+              )}
+              {pMother && (
+                <span className="truncate max-w-full">
+                  {language === 'TA' ? 'தாய்:' : 'Mother:'} <strong className="text-white">{pMother}</strong>
+                </span>
+              )}
             </div>
           )}
         </div>
 
         {/* Card Actions Footer */}
-        <div className="p-3 bg-black/25 border-t border-[#D4AF37]/30 space-y-2">
+        <div className="mt-auto p-3 bg-black/25 border-t border-[#D4AF37]/30 space-y-2">
           <button
             type="button"
             onClick={() => handleOpenProfileModal(p)}
@@ -1178,11 +1188,12 @@ export default function LandingPage() {
                       onChange={(e) => setFinancialCapacity(e.target.value)}
                       className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-[#FFFDF9] text-gray-900 font-bold text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all cursor-pointer"
                     >
-                      <option value="Any">{language === 'TA' ? 'அனைத்து நிலைகள் (Any Status)' : 'Any Status / Plan'}</option>
-                      <option value="MIDDLE_CLASS">{language === 'TA' ? 'நடுத்தர குடும்பம் (Middle Class)' : 'Middle Class'}</option>
-                      <option value="UPPER_MIDDLE_CLASS">{language === 'TA' ? 'உயர் நடுத்தர குடும்பம்' : 'Upper Middle Class'}</option>
-                      <option value="RICH">{language === 'TA' ? 'வசதியான குடும்பம் (Rich)' : 'Rich / Well Settled'}</option>
-                      <option value="AFFLUENT">{language === 'TA' ? 'பெரும் செல்வந்தர் (VIP)' : 'Affluent / VIP'}</option>
+                      <option value="Any">{language === 'TA' ? 'அனைத்து நிலைகள்' : 'Any Status'}</option>
+                      <option value="VVIP">VVIP</option>
+                      <option value="VIP">VIP</option>
+                      <option value="UPPER_MIDDLE">{language === 'TA' ? 'உயர் நடுத்தர குடும்பம்' : 'Upper Middle'}</option>
+                      <option value="MIDDLE">{language === 'TA' ? 'நடுத்தர குடும்பம்' : 'Middle'}</option>
+                      <option value="LOWER_MIDDLE">{language === 'TA' ? 'கீழ் நடுத்தர குடும்பம்' : 'Lower Middle'}</option>
                       <option value="ASSETS_50L_1CR">{language === 'TA' ? 'சொத்து: ரூ. 50L - 1 கோடி' : 'Assets: ₹50L - ₹1 Cr'}</option>
                       <option value="ASSETS_1CR_3CR">{language === 'TA' ? 'சொத்து: ரூ. 1 - 3 கோடி' : 'Assets: ₹1 - ₹3 Cr'}</option>
                       <option value="ASSETS_3CR_PLUS">{language === 'TA' ? 'சொத்து: ரூ. 3+ கோடி' : 'Assets: ₹3+ Cr'}</option>

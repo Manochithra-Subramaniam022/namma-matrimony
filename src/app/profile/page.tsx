@@ -535,7 +535,8 @@ export default function ProfilePage() {
           onBack={() => setActiveViewCandidate(null)}
           onEdit={() => {
             localStorage.setItem('namma_matrimony_draft', JSON.stringify(activeViewCandidate));
-            window.location.href = '/register';
+            const editTarget = activeViewCandidate.displayId || activeViewCandidate.registrationId || activeViewCandidate.id || '';
+            window.location.href = editTarget ? `/register?edit=${encodeURIComponent(editTarget)}` : '/register';
           }}
           onDelete={() => setCandidateToDelete(activeViewCandidate)}
         />

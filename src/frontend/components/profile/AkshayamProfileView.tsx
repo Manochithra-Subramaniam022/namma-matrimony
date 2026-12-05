@@ -719,6 +719,25 @@ export default function AkshayamProfileView({
   };
 
   const handlePrint = () => {
+    if (horoscopeDocUrl && !isPdfUrl(horoscopeDocUrl) && typeof window !== 'undefined') {
+      const img = new Image();
+      let printed = false;
+      const trigger = () => {
+        if (!printed) {
+          printed = true;
+          window.print();
+        }
+      };
+      img.onload = trigger;
+      img.onerror = trigger;
+      img.src = horoscopeDocUrl;
+      if (img.complete) {
+        trigger();
+      } else {
+        setTimeout(trigger, 800);
+      }
+      return;
+    }
     window.print();
   };
 
@@ -1216,34 +1235,62 @@ export default function AkshayamProfileView({
 
               {/* Jathagam Copy Document Attachment */}
               {horoscopeDocUrl && (
-                <div className="no-print bg-[#FFFDF9] border border-primary/20 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText className="w-5 h-5 text-primary shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-gray-900 truncate">ஜாதக அசல் நகல் இணைக்கப்பட்டுள்ளது</p>
-                      <p className="text-[11px] text-gray-500">Original Horoscope PDF / Image Copy</p>
+                <>
+                  <div className="no-print bg-[#FFFDF9] border border-primary/20 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-5 h-5 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-gray-900 truncate">
+                          {language === 'TA' ? 'ஜாதக அசல் நகல் இணைக்கப்பட்டுள்ளது' : 'Original Horoscope Attached'}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          {language === 'TA' ? 'அச்சிடும்போது ஜாதகமும் சேர்த்து அச்சிடப்படும்' : 'Included automatically when printing'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDocModal({ url: horoscopeDocUrl, title: language === 'TA' ? 'ஜாதக அசல் நகல்' : 'Original Horoscope Document', isPdf: isPdfUrl(horoscopeDocUrl) })}
+                        className="inline-flex items-center gap-1 bg-primary text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-primary-light transition-all cursor-pointer shadow-2xs"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>{language === 'TA' ? 'பார்வையிடுக' : 'View'}</span>
+                      </button>
+                      <a
+                        href={horoscopeDocUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="p-1.5 rounded-lg bg-white border border-primary/20 text-primary hover:bg-primary/5 transition-all cursor-pointer"
+                        title={language === 'TA' ? 'திற / பதிவிறக்க' : 'Open / Download'}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setDocModal({ url: horoscopeDocUrl, title: 'ஜாதக அசல் நகல் (Original Horoscope Document)', isPdf: isPdfUrl(horoscopeDocUrl) })}
-                      className="inline-flex items-center gap-1 bg-primary text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-primary-light transition-all cursor-pointer shadow-2xs"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>பார்வையிடுக</span>
-                    </button>
-                    <a
-                      href={horoscopeDocUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-1.5 rounded-lg bg-white border border-primary/20 text-primary hover:bg-primary/5 transition-all cursor-pointer"
-                      title="Open / Download"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+
+                  {/* Print-only Jathagam Image / Document */}
+                  <div className="hidden print:block mt-4 border border-[#D4AF37]/50 rounded-xl p-3 bg-white break-inside-avoid page-break">
+                    <p className="text-xs font-bold text-primary mb-2">
+                      {language === 'TA' ? 'ஜாதக அசல் நகல்' : 'Original Horoscope Copy'}
+                    </p>
+                    {isPdfUrl(horoscopeDocUrl) ? (
+                      <object
+                        data={horoscopeDocUrl}
+                        type="application/pdf"
+                        className="w-full h-[780px] rounded-lg border border-gray-200"
+                      >
+                        <p className="text-xs text-gray-600">{horoscopeDocUrl}</p>
+                      </object>
+                    ) : (
+                      <img
+                        src={horoscopeDocUrl}
+                        alt={language === 'TA' ? 'ஜாதகம்' : 'Horoscope'}
+                        className="w-full max-h-[820px] object-contain mx-auto rounded-lg"
+                      />
+                    )}
                   </div>
-                </div>
+                </>
               )}
             </div>
           </div>

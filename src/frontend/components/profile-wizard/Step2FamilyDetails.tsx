@@ -42,6 +42,7 @@ const step2Schema = z.object({
   workMapLink: z.string().optional(),
 
   // Property & Assets
+  familyStatus: z.string().optional().default(''),
   houseType: z.enum(['OWN_HOUSE', 'OWN_APARTMENT', 'RENTED', 'ANCESTRAL']).default('OWN_HOUSE'),
   houseSqft: z.string().optional(),
   rentalIncomeMonthly: z.string().optional(),
@@ -136,6 +137,7 @@ export function Step2FamilyDetails({
       workCity: initialData?.workCity || initialData?.family?.workingAddress || initialData?.jathagamData?.workCity || '',
       workMapLink: initialData?.workMapLink || initialData?.family?.googleLocation || initialData?.jathagamData?.workMapLink || '',
 
+      familyStatus: initialData?.familyStatus || initialData?.jathagamData?.familyStatus || '',
       houseType: initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType || 'OWN_HOUSE',
       houseSqft: initialData?.houseSqft || initialData?.family?.houseSqFt || initialData?.jathagamData?.houseSqft || '',
       rentalIncomeMonthly: initialData?.rentalIncomeMonthly || initialData?.family?.rentalIncome || initialData?.jathagamData?.rentalIncomeMonthly || '',
@@ -186,7 +188,8 @@ export function Step2FamilyDetails({
         workCity: initialData?.workCity || initialData?.family?.workingAddress || initialData?.jathagamData?.workCity || '',
         workMapLink: initialData?.workMapLink || initialData?.family?.googleLocation || initialData?.jathagamData?.workMapLink || '',
 
-        houseType: initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType || 'OWN_HOUSE',
+        familyStatus: initialData?.familyStatus || initialData?.jathagamData?.familyStatus || '',
+      houseType: initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType || 'OWN_HOUSE',
         houseSqft: initialData?.houseSqft || initialData?.family?.houseSqFt || initialData?.jathagamData?.houseSqft || '',
         rentalIncomeMonthly: initialData?.rentalIncomeMonthly || initialData?.family?.rentalIncome || initialData?.jathagamData?.rentalIncomeMonthly || '',
         agriculturalLandAcres: initialData?.agriculturalLandAcres || initialData?.family?.thottam || initialData?.jathagamData?.agriculturalLandAcres || '',
@@ -212,6 +215,7 @@ export function Step2FamilyDetails({
   const watchWorkSector = watch('workSector');
   const watchBusinessType = watch('businessType');
   const watchWorkMode = watch('workMode');
+  const watchFamilyStatus = watch('familyStatus');
   const watchHouseType = watch('houseType');
 
   const handleFormSubmit = (data: Step2FormValues) => {
@@ -822,6 +826,34 @@ export function Step2FamilyDetails({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-6">
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
+              {language === 'TA' ? 'குடும்ப நிலை' : 'Family Status'}
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5">
+              {[
+                { id: 'VVIP', nameEn: 'VVIP', nameTa: 'VVIP' },
+                { id: 'VIP', nameEn: 'VIP', nameTa: 'VIP' },
+                { id: 'UPPER_MIDDLE', nameEn: 'Upper Middle', nameTa: 'உயர் நடுத்தர குடும்பம்' },
+                { id: 'MIDDLE', nameEn: 'Middle', nameTa: 'நடுத்தர குடும்பம்' },
+                { id: 'LOWER_MIDDLE', nameEn: 'Lower Middle', nameTa: 'கீழ் நடுத்தர குடும்பம்' },
+              ].map((fs) => (
+                <button
+                  key={fs.id}
+                  type="button"
+                  onClick={() => setValue('familyStatus', watchFamilyStatus === fs.id ? '' : fs.id)}
+                  className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${
+                    watchFamilyStatus === fs.id
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  {language === 'TA' ? fs.nameTa : fs.nameEn}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="sm:col-span-3">
             <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
               {language === 'TA' ? 'வீட்டு வகை' : 'House Ownership Status'}

@@ -45,6 +45,8 @@ export interface DummyProfile {
   familyType?: string;
   aboutMe?: string;
   expectation?: string;
+  jathakamUrl?: string;
+  horoscopeUrl?: string;
   isDummy: boolean;
   isSample: boolean;
   family?: {
@@ -83,6 +85,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-101',
     displayId: 'NM-DEMO-101',
     registrationId: 'NM-DEMO-101',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-101.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-101.svg',
     name: 'க. பிரியதர்ஷினி',
     fullName: 'க. பிரியதர்ஷினி (Priyadarshini K)',
     gender: 'FEMALE',
@@ -162,6 +166,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-102',
     displayId: 'NM-DEMO-102',
     registrationId: 'NM-DEMO-102',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-102.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-102.svg',
     name: 'சி. காயத்ரி',
     fullName: 'டாக்டர் சி. காயத்ரி (Dr. S. Gayathri MBBS, DNB)',
     gender: 'FEMALE',
@@ -241,6 +247,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-103',
     displayId: 'NM-DEMO-103',
     registrationId: 'NM-DEMO-103',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-103.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-103.svg',
     name: 'சு. திவ்யபாரதி',
     fullName: 'சு. திவ்யபாரதி (Divyabharathi S, CA)',
     gender: 'FEMALE',
@@ -319,6 +327,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-104',
     displayId: 'NM-DEMO-104',
     registrationId: 'NM-DEMO-104',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-104.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-104.svg',
     name: 'ரா. சௌமியா',
     fullName: 'ரா. சௌமியா (Sowmya R, M.Sc B.Ed)',
     gender: 'FEMALE',
@@ -397,6 +407,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-105',
     displayId: 'NM-DEMO-105',
     registrationId: 'NM-DEMO-105',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-105.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-105.svg',
     name: 'ம. தீபிகா',
     fullName: 'ம. தீபிகா (Deepika M, B.Tech)',
     gender: 'FEMALE',
@@ -475,6 +487,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-201',
     displayId: 'NM-DEMO-201',
     registrationId: 'NM-DEMO-201',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-201.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-201.svg',
     name: 'ம. கார்த்திகேயன்',
     fullName: 'ம. கார்த்திகேயன் (M. Karthikeyan, B.E, MBA)',
     gender: 'MALE',
@@ -554,6 +568,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-202',
     displayId: 'NM-DEMO-202',
     registrationId: 'NM-DEMO-202',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-202.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-202.svg',
     name: 'வி. அஸ்வின் குமார்',
     fullName: 'வி. அஸ்வின் குமார் (Ashwin Kumar V, M.S)',
     gender: 'MALE',
@@ -633,6 +649,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-203',
     displayId: 'NM-DEMO-203',
     registrationId: 'NM-DEMO-203',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-203.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-203.svg',
     name: 'செ. அரவிந்த்',
     fullName: 'டாக்டர் செ. அரவிந்த் (Dr. S. Aravind MBBS, MS)',
     gender: 'MALE',
@@ -711,6 +729,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-204',
     displayId: 'NM-DEMO-204',
     registrationId: 'NM-DEMO-204',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-204.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-204.svg',
     name: 'பா. பிரவீன் குமார்',
     fullName: 'பா. பிரவீன் குமார் (Praveen Kumar P, M.E)',
     gender: 'MALE',
@@ -789,6 +809,8 @@ export const DUMMY_PROFILES: DummyProfile[] = [
     id: 'dummy-205',
     displayId: 'NM-DEMO-205',
     registrationId: 'NM-DEMO-205',
+    jathakamUrl: '/demo-jathagam/NM-DEMO-205.svg',
+    horoscopeUrl: '/demo-jathagam/NM-DEMO-205.svg',
     name: 'நா. ஹரிஹரன்',
     fullName: 'நா. ஹரிஹரன் (Hariharan N, ACS, LLB)',
     gender: 'MALE',

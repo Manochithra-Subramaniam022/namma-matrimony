@@ -578,7 +578,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               <h2 className="text-sm sm:text-base font-serif font-black tracking-wide text-white truncate">
                 {isLoggedIn
                   ? (thanivivaramUser?.username ? `${thanivivaramUser.username} (${language === 'TA' ? 'தனிவிவரம்' : 'Thanivivaram'})` : (language === 'TA' ? 'எனது தனிவிவரம்' : 'My Thanivivaram'))
-                  : (language === 'TA' ? 'தனிவிவரம் (Thanivivaram)' : 'Thanivivaram Account')
+                  : (language === 'TA' ? 'தனிவிவரம்' : 'Thanivivaram')
                 }
               </h2>
               <div className="flex items-center gap-1.5 text-[10px] sm:text-xs">
@@ -586,14 +586,14 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   <>
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                     <span className="text-emerald-200 font-bold truncate">
-                      {language === 'TA' ? 'உள்நுழைந்துள்ளீர்கள் (Logged In Active)' : 'Logged In (Active Session)'}
+                      {language === 'TA' ? 'உள்நுழைந்துள்ளீர்கள்' : 'Logged In'}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
                     <span className="text-amber-200 font-bold truncate">
-                      {language === 'TA' ? 'உள்நுழையவில்லை (Not Logged In)' : 'Not Logged In'}
+                      {language === 'TA' ? 'உள்நுழையவில்லை' : 'Not Logged In'}
                     </span>
                   </>
                 )}
@@ -650,7 +650,8 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                 onBack={() => setActiveViewCandidate(null)}
                 onEdit={() => {
                   localStorage.setItem('namma_matrimony_draft', JSON.stringify(activeViewCandidate));
-                  window.location.href = '/register';
+                  const editTarget = activeViewCandidate.displayId || activeViewCandidate.registrationId || activeViewCandidate.id || '';
+                  window.location.href = editTarget ? `/register?edit=${encodeURIComponent(editTarget)}` : '/register';
                 }}
                 onDelete={() => setCandidateToDelete(activeViewCandidate)}
               />
@@ -676,22 +677,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                 </p>
               </div>
 
-              {/* Status Alert Banner: Explicit Not Logged In Indicator */}
-              <div className="bg-amber-50 border-2 border-amber-300/90 rounded-2xl p-3 text-xs text-amber-950 flex items-start gap-2.5 shadow-2xs">
-                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <div className="font-extrabold text-amber-950 text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span>{language === 'TA' ? 'தற்போது உள்நுழையவில்லை (Not Logged In)' : 'Currently Not Logged In'}</span>
-                  </div>
-                  <div className="text-[11px] text-amber-800 font-medium leading-relaxed">
-                    {language === 'TA'
-                      ? 'தனிவிவரத்தில் உள்நுழைந்த பிறகே உங்கள் வரன்கள் மற்றும் கோரிக்கைகள் பாதுகாக்கப்பட்டு நிர்வகிக்கப்படும்.'
-                      : 'Profiles, biodatas, and data requests will be securely managed under your Thanivivaram account.'}
-                  </div>
-                </div>
-              </div>
-
               {/* Login / Signup Tabs */}
               <div className="flex rounded-xl bg-primary/5 p-1 border border-primary/15">
                 <button
@@ -706,7 +691,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                     : 'text-gray-600 hover:text-gray-900'
                     }`}
                 >
-                  {language === 'TA' ? 'உள்நுழைவு (Log In)' : 'Log In'}
+                  {language === 'TA' ? 'உள்நுழைவு' : 'Log In'}
                 </button>
                 <button
                   type="button"
@@ -720,7 +705,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                     : 'text-gray-600 hover:text-gray-900'
                     }`}
                 >
-                  {language === 'TA' ? 'புதிய பதிவு (Sign Up)' : 'Sign Up'}
+                  {language === 'TA' ? 'புதிய பதிவு' : 'Sign Up'}
                 </button>
               </div>
 
@@ -751,7 +736,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                       type="text"
                       value={authIdentifier}
                       onChange={(e) => setAuthIdentifier(e.target.value)}
-                      placeholder={language === 'TA' ? '9876543210 அல்லது ramesh' : '9876543210 or username'}
                       className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                       required
                     />
@@ -766,7 +750,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                         type={showLoginPassword ? 'text' : 'password'}
                         value={authPassword}
                         onChange={(e) => setAuthPassword(e.target.value)}
-                        placeholder="••••••••"
                         className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                         required
                       />
@@ -818,7 +801,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                         maxLength={10}
                         value={signupMobile}
                         onChange={(e) => setSignupMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="9876543210"
                         className="w-full h-10 px-3 rounded-r-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-bold font-mono text-xs sm:text-sm tracking-wide focus:border-primary focus:bg-white focus:outline-none transition-all"
                         required
                       />
@@ -827,13 +809,12 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
                   <div>
                     <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
-                      {language === 'TA' ? 'பயனர் பெயர் (Username)' : 'Username'}
+                      {language === 'TA' ? 'பயனர் பெயர்' : 'Username'}
                     </label>
                     <input
                       type="text"
                       value={signupUsername}
                       onChange={(e) => setSignupUsername(e.target.value)}
-                      placeholder={language === 'TA' ? 'குறைந்தது 3 எழுத்துக்கள்' : 'e.g. suresh_kumar'}
                       className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                       required
                     />
@@ -848,7 +829,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                         type={showSignupPassword ? 'text' : 'password'}
                         value={signupPassword}
                         onChange={(e) => setSignupPassword(e.target.value)}
-                        placeholder="••••••••"
                         className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                         required
                       />
@@ -870,7 +850,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                       type={showSignupPassword ? 'text' : 'password'}
                       value={signupConfirmPassword}
                       onChange={(e) => setSignupConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
                       className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                       required
                     />
@@ -900,16 +879,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   </div>
                 </form>
               )}
-
-              {/* Requirement Alert */}
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 font-medium flex items-center gap-2">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>
-                  {language === 'TA'
-                    ? 'வரன் பதிவு செய்ய தனிவிவர உள்நுழைவு கட்டாயம் தேவை.'
-                    : 'Thanivivaram login is required to register and manage candidate varans.'}
-                </span>
-              </div>
             </div>
           </div>
         ) : (
@@ -1341,7 +1310,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
           </Link>
 
           <span className="text-[11px] text-gray-500">
-            {BRANDING.brandName} • 100% Free
+            {language === 'TA' ? `${BRANDING.brandNameTamil} • இலவச சேவை` : `${BRANDING.brandName} • 100% Free`}
           </span>
         </div>
       </aside>

@@ -19,7 +19,7 @@ export function Step4Payment({
 }: Step4PaymentProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [refId, setRefId] = useState('nm-0001');
+  const [refId, setRefId] = useState('NM-0001');
   const [createdProfile, setCreatedProfile] = useState<any>(null);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export function Step4Payment({
       return;
     }
 
-    let assignedId = refId || 'nm-0001';
+    let assignedId = refId || 'NM-0001';
 
     try {
       const res = await fetch('/api/register', {

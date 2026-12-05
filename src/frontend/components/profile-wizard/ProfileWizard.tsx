@@ -9,7 +9,7 @@ import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileVi
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import { BRANDING } from '@/constants/branding';
 import BrandLogo from '../BrandLogo';
-import { ShieldCheck, Sparkles, CheckCircle2, Heart, ArrowLeft, Eye, Lock, Check, User, Users } from 'lucide-react';
+import { ShieldCheck, Sparkles, CheckCircle2, Heart, ArrowLeft, Eye, Lock, Check, User, Users, Loader2 } from 'lucide-react';
 
 interface ProfileWizardProps {
   language?: 'TA' | 'EN';
@@ -119,6 +119,159 @@ export const STEP_THEMES = [
   },
 ];
 
+function normalizeProfileToWizardData(raw: any) {
+  if (!raw || typeof raw !== 'object') return {};
+  const jathagam = raw.jathagamData && typeof raw.jathagamData === 'object' ? raw.jathagamData : {};
+  const family = raw.family && typeof raw.family === 'object' ? raw.family : {};
+  const exp = {
+    ...(jathagam.expectations && typeof jathagam.expectations === 'object' ? jathagam.expectations : {}),
+    ...(raw.expectations && typeof raw.expectations === 'object' ? raw.expectations : {}),
+  };
+
+  const rawChildrenAge = typeof raw.childrenAge === 'string' ? raw.childrenAge : '';
+  const resolvedChildrenDep = raw.childrenDependency
+    || jathagam.childrenDependency
+    || (rawChildrenAge.includes('Not Dependent') ? 'NOT_DEPENDENT' : 'DEPENDENT');
+  const resolvedChildrenDetails = raw.childrenDetails
+    || jathagam.childrenDetails
+    || rawChildrenAge.replace(/\s*\((?:Not\s+)?Dependent\)\s*$/i, '').trim()
+    || '';
+
+  const doshamsArr = Array.isArray(raw.doshams)
+    ? raw.doshams
+    : typeof raw.dosham === 'string' && raw.dosham.trim()
+      ? raw.dosham.split(',').map((s: string) => s.trim()).filter(Boolean)
+      : [];
+
+  return {
+    ...raw,
+    id: raw.id,
+    displayId: raw.displayId || raw.registrationId || raw.refId,
+    registrationId: raw.registrationId || raw.displayId || raw.refId,
+    gender: raw.gender || 'MALE',
+    profileFor: raw.profileFor || jathagam.profileFor || 'SELF',
+    fullName: raw.fullName || raw.name || '',
+    dob: raw.dob ? String(raw.dob).slice(0, 10) : '',
+    birthTime: raw.birthTime || raw.tob || raw.timeOfBirth || jathagam.birthTime || '',
+    birthPlace: raw.birthPlace || raw.lob || raw.placeOfBirth || jathagam.birthPlace || '',
+    whatsappNumber: raw.whatsappNumber || raw.mobileNumber || raw.profileCreatedBy || raw.userContact?.mobile || '',
+    country: raw.country || raw.livingCountry || '',
+    state: raw.state || '',
+    city: raw.city || '',
+    address: raw.address || raw.houseAddress || '',
+    locationLandmark: raw.locationLandmark || raw.houseLocation || raw.landmark || '',
+    hideMobile: raw.hideMobile ?? raw.hideMobileNo ?? true,
+    hideAddress: raw.hideAddress ?? raw.hideHouseAddress ?? true,
+    hidePhoto: raw.hidePhoto ?? false,
+
+    religion: raw.religion || 'Hindu',
+    caste: raw.caste || '',
+    subCaste: raw.subCaste || '',
+    koottam: raw.koottam || raw.kootam || '',
+    customKoottam: raw.customKoottam || jathagam.customKoottam || '',
+
+    heightCm: Number(raw.heightCm || raw.height) || 168,
+    weightKg: raw.weightKg ?? raw.weight ?? '',
+    physicalCondition: raw.physicalCondition || 'NORMAL',
+    complexion: raw.complexion || raw.skinColour || '',
+    motherTongue: raw.motherTongue || jathagam.motherTongue || '',
+
+    maritalStatus: raw.maritalStatus || 'NEVER_MARRIED',
+    marriageYear: raw.marriageYear || jathagam.marriageYear || '',
+    divorceYear: raw.divorceYear || jathagam.divorceYear || '',
+    haveChildren: Boolean(raw.haveChildren ?? raw.hasChildren ?? jathagam.haveChildren),
+    childrenCount: Number(raw.childrenCount ?? raw.numberOfChildren ?? jathagam.childrenCount) || 0,
+    childrenDependency: resolvedChildrenDep,
+    childrenDetails: resolvedChildrenDetails,
+
+    familyStatus: raw.familyStatus || jathagam.familyStatus || '',
+    foodHabit: raw.foodHabit || raw.foodHabits || '',
+    smokingHabit: raw.smokingHabit || raw.smokingHabits || '',
+    drinkingHabit: raw.drinkingHabit || raw.drinkingHabits || '',
+
+    rasi: raw.rasi || '',
+    nakshatram: raw.nakshatram || raw.nakshatra || '',
+    poruthaNakshatram: Array.isArray(raw.poruthaNakshatram)
+      ? raw.poruthaNakshatram
+      : (Array.isArray(exp.poruthaNakshatram) ? exp.poruthaNakshatram : []),
+    doshams: doshamsArr,
+    dasaPlanet: raw.dasaPlanet || jathagam.dasaPlanet || 'Sun',
+    dasaYears: Number(raw.dasaYears ?? jathagam.dasaYears) || 0,
+    dasaMonths: Number(raw.dasaMonths ?? jathagam.dasaMonths) || 0,
+    dasaDays: Number(raw.dasaDays ?? jathagam.dasaDays) || 0,
+
+    educationList: Array.isArray(raw.educationList) && raw.educationList.length
+      ? raw.educationList
+      : (Array.isArray(jathagam.educationList) && jathagam.educationList.length
+        ? jathagam.educationList
+        : (raw.education ? [{ level: 'UG', degree: raw.education, institution: '' }] : [{ level: 'UG', degree: 'B.E / B.Tech', institution: '' }])),
+
+    photoUrl: raw.photoUrl || raw.profilePhotoUrl || '',
+    horoscopeUrl: raw.horoscopeUrl || raw.jathakamUrl || raw.horoscopeFileUrl || '',
+    idProofUrl: raw.idProofUrl || jathagam.idProofUrl || '',
+    casteCertificateUrl: raw.casteCertificateUrl || jathagam.casteCertificateUrl || '',
+
+    // Step 2: Family & Work & Assets
+    fatherName: raw.fatherName || family.fatherName || jathagam.fatherName || '',
+    fatherStatus: raw.fatherLivingStatus || (raw.fatherStatus === 'LATE' ? 'LATE' : (family.fatherLivingStatus || jathagam.fatherLivingStatus || 'ALIVE')),
+    fatherLivingStatus: raw.fatherLivingStatus || (raw.fatherStatus === 'LATE' ? 'LATE' : (family.fatherLivingStatus || jathagam.fatherLivingStatus || 'ALIVE')),
+    fatherOccupation: raw.fatherOccupation || family.fatherStatus || jathagam.fatherOccupation || '',
+    fatherMobile: raw.fatherMobile || family.fatherMobile || jathagam.fatherMobile || '',
+    motherName: raw.motherName || family.motherName || jathagam.motherName || '',
+    motherStatus: raw.motherLivingStatus || (raw.motherStatus === 'LATE' ? 'LATE' : (family.motherLivingStatus || jathagam.motherLivingStatus || 'ALIVE')),
+    motherLivingStatus: raw.motherLivingStatus || (raw.motherStatus === 'LATE' ? 'LATE' : (family.motherLivingStatus || jathagam.motherLivingStatus || 'ALIVE')),
+    motherOccupation: raw.motherOccupation || family.motherStatus || jathagam.motherOccupation || '',
+    motherMobile: raw.motherMobile || family.motherMobile || jathagam.motherMobile || '',
+    siblingsList: Array.isArray(raw.siblingsList) ? raw.siblingsList : (Array.isArray(family.siblings) ? family.siblings : []),
+
+    workNature: raw.workNature || family.workNature || jathagam.workNature || 'PRIVATE',
+    workSector: raw.workSector || jathagam.workSector || '',
+    businessType: raw.businessType || jathagam.businessType || '',
+    companyName: raw.companyName || family.organisation || jathagam.companyName || '',
+    designation: raw.designation || family.designation || jathagam.designation || '',
+    workMode: raw.workMode || jathagam.workMode || '',
+    businessDetails: raw.businessDetails || jathagam.businessDetails || '',
+    monthlyIncome: raw.monthlyIncome || jathagam.monthlyIncome || family.salary || '',
+    annualIncome: raw.annualIncome || jathagam.annualIncome || '',
+    workCity: raw.workCity || family.workingAddress || jathagam.workCity || '',
+    workMapLink: raw.workMapLink || family.googleLocation || jathagam.workMapLink || '',
+
+    houseType: raw.houseType || family.houseType || jathagam.houseType || 'OWN_HOUSE',
+    houseSqft: raw.houseSqft || family.houseSqFt || jathagam.houseSqft || '',
+    rentalIncomeMonthly: raw.rentalIncomeMonthly || raw.rentalIncome || family.rentalIncome || jathagam.rentalIncomeMonthly || '',
+    agriculturalLandAcres: raw.agriculturalLandAcres || raw.thottam || family.thottam || jathagam.agriculturalLandAcres || '',
+    vacantLandSqft: raw.vacantLandSqft || raw.vacantLand || family.vacantLand || jathagam.vacantLandSqft || '',
+    totalNetAssets: raw.totalNetAssets || raw.totalAssetValue || family.totalAssetValue || jathagam.totalNetAssets || '',
+    propertyComments: raw.propertyComments || family.assetComments || jathagam.propertyComments || '',
+    goldPavun: raw.goldPavun || jathagam.goldPavun || '',
+    seerCash: raw.seerCash || jathagam.seerCash || '',
+    seerVehicle: raw.seerVehicle || jathagam.seerVehicle || '',
+
+    // Step 3: Expectations
+    expectedAgeGap: raw.expectedAgeGap ?? exp.expectedAgeGap ?? 4,
+    expectedMinHeightCm: raw.expectedMinHeightCm ?? exp.expectedMinHeightCm ?? undefined,
+    expectedMaxHeightCm: raw.expectedMaxHeightCm ?? exp.expectedMaxHeightCm ?? undefined,
+    complexionPreference: raw.complexionPreference ?? exp.complexionPreference ?? 'ANY',
+    maritalStatusAcceptance: raw.maritalStatusAcceptance ?? exp.maritalStatusAcceptance ?? ['NEVER_MARRIED'],
+    careerTypePreference: raw.careerTypePreference ?? exp.careerTypePreference ?? 'BOTH',
+    preferredSectors: raw.preferredSectors ?? exp.preferredSectors ?? ['IT_SOFTWARE', 'GOVT_CIVIL'],
+    expectedMinMonthlyIncome: raw.expectedMinMonthlyIncome ?? exp.expectedMinMonthlyIncome ?? '',
+    expectsRentalIncome: raw.expectsRentalIncome ?? exp.expectsRentalIncome ?? false,
+    expectsThottamLand: raw.expectsThottamLand ?? exp.expectsThottamLand ?? false,
+    expectsVacantLand: raw.expectsVacantLand ?? exp.expectsVacantLand ?? false,
+    openToRemarriage: raw.openToRemarriage ?? exp.openToRemarriage ?? false,
+    excludeSelfKulam: raw.excludeSelfKulam ?? exp.excludeSelfKulam ?? true,
+    preferredKulams: raw.preferredKulams ?? exp.preferredKulams ?? undefined,
+    distanceRadiusKm: raw.distanceRadiusKm ?? exp.distanceRadiusKm ?? 100,
+    preferredCity1: raw.preferredCity1 ?? exp.preferredCity1 ?? '',
+    preferredCity2: raw.preferredCity2 ?? exp.preferredCity2 ?? '',
+    preferredCity3: raw.preferredCity3 ?? exp.preferredCity3 ?? '',
+    livingAreaType: raw.livingAreaType ?? exp.livingAreaType ?? 'ANY',
+    referredBy: raw.referredBy ?? exp.referredBy ?? '',
+    partnerExpectationsNotes: raw.partnerExpectationsNotes ?? exp.partnerExpectationsNotes ?? exp.notes ?? '',
+  };
+}
+
 export default function ProfileWizard({
   language: propLang,
   hideHeader = false,
@@ -128,9 +281,10 @@ export default function ProfileWizard({
   const language = propLang || contextLang || 'TA';
 
   const [currentStep, setCurrentStep] = useState(0);
-  const [formData, setFormData] = useState<any>(initialData || {});
+  const [formData, setFormData] = useState<any>(initialData ? normalizeProfileToWizardData(initialData) : {});
   const [gender, setGender] = useState<string>(initialData?.gender || 'MALE');
   const [completedProfile, setCompletedProfile] = useState<any | null>(null);
+  const [isLoadingEdit, setIsLoadingEdit] = useState(false);
 
   // Track completion status of steps to enforce sequential completion
   const [completedSteps, setCompletedSteps] = useState<{ [step: number]: boolean }>({
@@ -139,67 +293,114 @@ export default function ProfileWizard({
     2: false,
   });
 
-  // Restore draft or check for completed profile view
+  // Restore draft, fetch full profile when ?edit=<id>, or check for completed profile view
   useEffect(() => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('new') === 'true') {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(COMPLETED_STEPS_KEY);
-        const userMobile = localStorage.getItem('namma_user_mobile');
-        setFormData(userMobile ? { whatsappNumber: userMobile } : {});
-        setCompletedSteps({ 0: false, 1: false, 2: false });
-        setCurrentStep(0);
-        return;
-      }
+    let active = true;
+    const init = async () => {
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const editId = urlParams.get('edit');
 
-      if (urlParams.get('view') === 'profile') {
-        const savedProf = localStorage.getItem('namma_matrimony_profile');
-        if (savedProf) {
-          setCompletedProfile(JSON.parse(savedProf));
+        if (editId) {
+          setIsLoadingEdit(true);
+          let fallbackDraft: any = null;
+          try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) fallbackDraft = JSON.parse(saved);
+          } catch { }
+
+          try {
+            const res = await fetch(`/api/register?id=${encodeURIComponent(editId)}`, { cache: 'no-store' });
+            const json = await res.json();
+            if (!active) return;
+
+            const fetched = json?.profile || fallbackDraft;
+            if (fetched) {
+              const normalized = normalizeProfileToWizardData(fetched);
+              setFormData(normalized);
+              if (normalized.gender) setGender(normalized.gender);
+              setCompletedSteps({ 0: true, 1: true, 2: true });
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+              localStorage.setItem(COMPLETED_STEPS_KEY, JSON.stringify({ 0: true, 1: true, 2: true }));
+            }
+          } catch (err) {
+            console.error('Failed to fetch profile for edit:', err);
+            if (active && fallbackDraft) {
+              const normalized = normalizeProfileToWizardData(fallbackDraft);
+              setFormData(normalized);
+              if (normalized.gender) setGender(normalized.gender);
+              setCompletedSteps({ 0: true, 1: true, 2: true });
+            }
+          } finally {
+            if (active) setIsLoadingEdit(false);
+          }
           return;
         }
-      }
 
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setFormData(parsed);
-        if (parsed.gender) setGender(parsed.gender);
-      } else if (urlParams.get('lookingFor')) {
-        const lookingForParam = urlParams.get('lookingFor');
-        const candidateGender = lookingForParam === 'BRIDE' ? 'MALE' : 'FEMALE';
-        const casteParam = urlParams.get('caste');
-        const areaParam = urlParams.get('area');
-        const doshamParam = urlParams.get('dosham');
-        const financialParam = urlParams.get('financial');
-        const rasiParam = urlParams.get('rasi');
-        const nakshatraParam = urlParams.get('nakshatra');
+        if (urlParams.get('new') === 'true') {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(COMPLETED_STEPS_KEY);
+          const userMobile = localStorage.getItem('namma_user_mobile');
+          setFormData(userMobile ? { whatsappNumber: userMobile } : {});
+          setCompletedSteps({ 0: false, 1: false, 2: false });
+          setCurrentStep(0);
+          return;
+        }
 
-        setGender(candidateGender);
-        setFormData({
-          gender: candidateGender,
-          caste: casteParam && casteParam !== 'Any' ? casteParam : '',
-          city: areaParam && areaParam !== 'Any' ? areaParam : '',
-          doshams: doshamParam && doshamParam !== 'Any' ? [doshamParam] : [],
-          familyStatus: financialParam && financialParam !== 'Any' ? financialParam : 'MIDDLE_CLASS',
-          rasi: rasiParam && rasiParam !== 'Any' ? rasiParam : '',
-          nakshatra: nakshatraParam && nakshatraParam !== 'Any' ? nakshatraParam : '',
-        });
-      }
-
-      const savedSteps = localStorage.getItem(COMPLETED_STEPS_KEY);
-      if (savedSteps) {
-        try {
-          const parsedSteps = JSON.parse(savedSteps);
-          if (parsedSteps && typeof parsedSteps === 'object') {
-            setCompletedSteps(parsedSteps);
+        if (urlParams.get('view') === 'profile') {
+          const savedProf = localStorage.getItem('namma_matrimony_profile');
+          if (savedProf) {
+            setCompletedProfile(JSON.parse(savedProf));
+            return;
           }
-        } catch { }
+        }
+
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const normalized = normalizeProfileToWizardData(parsed);
+          setFormData(normalized);
+          if (normalized.gender) setGender(normalized.gender);
+        } else if (urlParams.get('lookingFor')) {
+          const lookingForParam = urlParams.get('lookingFor');
+          const candidateGender = lookingForParam === 'BRIDE' ? 'MALE' : 'FEMALE';
+          const casteParam = urlParams.get('caste');
+          const areaParam = urlParams.get('area');
+          const doshamParam = urlParams.get('dosham');
+          const financialParam = urlParams.get('financial');
+          const rasiParam = urlParams.get('rasi');
+          const nakshatraParam = urlParams.get('nakshatra');
+
+          setGender(candidateGender);
+          setFormData({
+            gender: candidateGender,
+            caste: casteParam && casteParam !== 'Any' ? casteParam : '',
+            city: areaParam && areaParam !== 'Any' ? areaParam : '',
+            doshams: doshamParam && doshamParam !== 'Any' ? [doshamParam] : [],
+            familyStatus: financialParam && financialParam !== 'Any' ? financialParam : '',
+            rasi: rasiParam && rasiParam !== 'Any' ? rasiParam : '',
+            nakshatra: nakshatraParam && nakshatraParam !== 'Any' ? nakshatraParam : '',
+          });
+        }
+
+        const savedSteps = localStorage.getItem(COMPLETED_STEPS_KEY);
+        if (savedSteps) {
+          try {
+            const parsedSteps = JSON.parse(savedSteps);
+            if (parsedSteps && typeof parsedSteps === 'object') {
+              setCompletedSteps(parsedSteps);
+            }
+          } catch { }
+        }
+      } catch (e) {
+        console.error('Failed to restore draft', e);
       }
-    } catch (e) {
-      console.error('Failed to restore draft', e);
-    }
+    };
+
+    init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Auto-scroll to top smoothly when step changes
@@ -498,6 +699,14 @@ export default function ProfileWizard({
 
           {/* Step Views (Protected with fieldset disabled during preview mode) */}
           <div className="relative">
+            {isLoadingEdit ? (
+              <div className="bg-white rounded-3xl border border-primary/15 shadow-sm py-16 flex flex-col items-center justify-center gap-3 text-primary">
+                <Loader2 className="w-8 h-8 animate-spin text-[#D4AF37]" />
+                <p className="text-sm font-bold">
+                  {language === 'TA' ? 'வரன் விவரங்கள் ஏற்றப்படுகின்றன...' : 'Loading profile details...'}
+                </p>
+              </div>
+            ) : (
             <fieldset disabled={isCurrentStepLocked} className={`border-0 p-0 m-0 min-w-0 ${isCurrentStepLocked ? 'pointer-events-none opacity-85 select-none' : ''}`}>
               {currentStep === 0 && (
                 <Step1PersonalInfo
@@ -543,6 +752,7 @@ export default function ProfileWizard({
                 />
               )}
             </fieldset>
+            )}
           </div>
         </div>
       </div>

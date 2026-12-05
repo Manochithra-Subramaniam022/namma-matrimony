@@ -1111,7 +1111,7 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
 
             <div className="grid grid-cols-1 gap-3 sm:gap-4">
               {filteredProfiles.map((candidate, idx) => {
-                const cDisplayId = candidate.displayId || candidate.registrationId || `nm-000${idx + 1}`;
+                const cDisplayId = candidate.displayId || candidate.registrationId || `NM-000${idx + 1}`;
                 const cName = candidate.name || candidate.fullName || 'பெயர் குறிப்பிடப்படவில்லை';
                 const isBride = candidate.gender === 'FEMALE';
                 const cAge = calculateAge(candidate.dob) || candidate.age;

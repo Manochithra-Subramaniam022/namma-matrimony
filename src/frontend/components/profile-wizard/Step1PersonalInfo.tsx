@@ -214,6 +214,7 @@ export function Step1PersonalInfo({
     setValue,
     control,
     formState: { errors },
+    reset,
   } = useForm<Step1FormValues>({
     resolver: zodResolver(step1Schema) as any,
     defaultValues: {
@@ -301,6 +302,73 @@ export function Step1PersonalInfo({
   const watchMobile = watch('whatsappNumber') || '';
   const cleanMobileDigits = watchMobile.replace(/\D/g, '').slice(0, 10);
   const isMobileValid = cleanMobileDigits.length === 10 && /^[6-9]/.test(cleanMobileDigits);
+
+  // Re-sync form values when initialData loads asynchronously (e.g. Edit mode fetch)
+  useEffect(() => {
+    if (initialData && Object.keys(initialData).length > 0) {
+      reset({
+        gender: initialData?.gender || 'MALE',
+        profileFor: initialData?.profileFor || 'SELF',
+        fullName: initialData?.fullName || initialData?.name || '',
+        dob: initialData?.dob ? String(initialData.dob).slice(0, 10) : '',
+        birthTime: initialData?.birthTime || initialData?.tob || '',
+        birthPlace: initialData?.birthPlace || initialData?.lob || '',
+        whatsappNumber: initialData?.whatsappNumber || initialData?.mobileNumber || initialData?.profileCreatedBy || '',
+        country: initialData?.country || initialData?.livingCountry || '',
+        state: initialData?.state || '',
+        city: initialData?.city || '',
+        address: initialData?.address || initialData?.houseAddress || '',
+        locationLandmark: initialData?.locationLandmark || initialData?.houseLocation || '',
+        hideMobile: initialData?.hideMobile ?? initialData?.hideMobileNo ?? true,
+        hideAddress: initialData?.hideAddress ?? initialData?.hideHouseAddress ?? true,
+        hidePhoto: initialData?.hidePhoto ?? false,
+
+        religion: initialData?.religion || 'Hindu',
+        caste: initialData?.caste || '',
+        subCaste: initialData?.subCaste || '',
+        koottam: initialData?.koottam || initialData?.kootam || '',
+        customKoottam: initialData?.customKoottam || '',
+
+        heightCm: Number(initialData?.heightCm || initialData?.height) || 168,
+        weightKg: initialData?.weightKg ?? initialData?.weight ?? '',
+        physicalCondition: initialData?.physicalCondition || 'NORMAL',
+        complexion: initialData?.complexion || initialData?.skinColour || '',
+        motherTongue: initialData?.motherTongue || '',
+
+        maritalStatus: initialData?.maritalStatus || 'NEVER_MARRIED',
+        marriageYear: initialData?.marriageYear || '',
+        divorceYear: initialData?.divorceYear || '',
+        haveChildren: Boolean(initialData?.haveChildren),
+        childrenCount: Number(initialData?.childrenCount) || 0,
+        childrenDependency: initialData?.childrenDependency || 'DEPENDENT',
+        childrenDetails: initialData?.childrenDetails || '',
+
+        familyStatus: initialData?.familyStatus || '',
+        foodHabit: initialData?.foodHabit || initialData?.foodHabits || '',
+        smokingHabit: initialData?.smokingHabit || initialData?.smokingHabits || '',
+        drinkingHabit: initialData?.drinkingHabit || initialData?.drinkingHabits || '',
+
+        rasi: initialData?.rasi || '',
+        nakshatram: initialData?.nakshatram || initialData?.nakshatra || '',
+        poruthaNakshatram: Array.isArray(initialData?.poruthaNakshatram) ? initialData.poruthaNakshatram : [],
+        doshams: Array.isArray(initialData?.doshams) ? initialData.doshams : [],
+        dasaPlanet: initialData?.dasaPlanet || 'Sun',
+        dasaYears: Number(initialData?.dasaYears) || 0,
+        dasaMonths: Number(initialData?.dasaMonths) || 0,
+        dasaDays: Number(initialData?.dasaDays) || 0,
+
+        educationList: initialData?.educationList?.length
+          ? initialData.educationList
+          : [{ level: 'UG', degree: 'B.E / B.Tech', institution: '' }],
+
+        photoUrl: initialData?.photoUrl || '',
+        horoscopeUrl: initialData?.horoscopeUrl || initialData?.jathakamUrl || '',
+        idProofUrl: initialData?.idProofUrl || '',
+        casteCertificateUrl: initialData?.casteCertificateUrl || '',
+      });
+      if (initialData?.rasi) setSelectedRasi(initialData.rasi);
+    }
+  }, [initialData, reset]);
 
   // Dynamically derive caste-based koottams and labels
   const availableKoottams = useMemo(() => {
