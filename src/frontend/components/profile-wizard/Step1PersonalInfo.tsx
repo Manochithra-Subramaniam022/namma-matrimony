@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Trash2, Eye, EyeOff, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, FileText, ArrowLeft, Phone } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, FileText, ArrowLeft, Phone, Lock, LogIn, UserPlus, LogOut, User } from 'lucide-react';
 import { FileUpload } from '../FileUpload';
 import { HouseData } from '../JathagamChart';
 import { rasiOptions, nakshatraByRasi, allNakshatras } from '@/frontend/utils/astrology';
@@ -14,24 +14,18 @@ import {
   DEFAULT_CASTE_KOOTTAM_MAP,
   getKoottamsForCaste,
   getKoottamFieldLabel,
+  formatKoottamLabel,
   CasteKoottamConfig,
 } from '@/constants/casteKoottam';
 
 const step1Schema = z.object({
-  // Contact & Auth
-  whatsappNumber: z.string().refine(
-    (val) => {
-      const clean = (val || '').replace(/\D/g, '');
-      return clean.length === 10 && /^[6-9]/.test(clean);
-    },
-    {
-      message: 'வரன் பதிவு செய்ய சரியான 10 இலக்க மொபைல் எண் கட்டாயம் தேவை (Valid 10-digit mobile number starting with 6-9 is mandatory)',
-    }
-  ),
+  // Contact & Demographics
+  whatsappNumber: z.string().optional().default(''),
+  username: z.string().optional(),
   secondaryMobile: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
-  password: z.string().optional().default('123456'),
-  confirmPassword: z.string().optional().default('123456'),
+  password: z.string().optional(),
+  confirmPassword: z.string().optional(),
   hideMobile: z.boolean().default(false),
   hideAddress: z.boolean().default(false),
   hidePhoto: z.boolean().default(false),
@@ -39,7 +33,7 @@ const step1Schema = z.object({
   // Demographics
   profileFor: z.string().default('SON'),
   fullName: z.string().min(2, 'Name is required'),
-  gender: z.enum(['MALE', 'FEMALE']),
+  gender: z.enum(['MALE', 'FEMALE', 'TRANSGENDER']),
   dob: z.string().min(1, 'Date of birth is required'),
   birthTime: z.string().optional(),
   birthPlace: z.string().optional(),
@@ -59,7 +53,7 @@ const step1Schema = z.object({
   // Physical Attributes
   heightCm: z.number().min(100).max(250),
   weightKg: z.number().optional(),
-  physicalCondition: z.string().optional().default(''),
+  physicalCondition: z.string().optional().default('NORMAL'),
   complexion: z.string().optional().default(''),
   motherTongue: z.string().optional().default(''),
 
@@ -69,6 +63,7 @@ const step1Schema = z.object({
   divorceYear: z.string().optional(),
   haveChildren: z.boolean().default(false),
   childrenCount: z.number().optional(),
+  childrenDependency: z.enum(['DEPENDENT', 'NOT_DEPENDENT']).optional().default('DEPENDENT'),
   childrenDetails: z.string().optional(),
 
   // Habits
@@ -131,6 +126,46 @@ export function Step1PersonalInfo({
   const [rasiHouses, setRasiHouses] = useState<HouseData[]>([]);
   const [amsamHouses, setAmsamHouses] = useState<HouseData[]>([]);
 
+  // Thanivivaram Authentication State (User must be logged in to register a varan)
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
+      const mob = localStorage.getItem('namma_user_mobile');
+      return Boolean(active && mob);
+    }
+    return false;
+  });
+
+  const [thanivivaramUser, setThanivivaramUser] = useState<{ username: string; mobile: string } | null>(() => {
+    if (typeof window !== 'undefined') {
+      const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
+      const mob = localStorage.getItem('namma_user_mobile') || '';
+      const user = localStorage.getItem('namma_thanivivaram_username') || localStorage.getItem('namma_user_name') || mob;
+      if (active && mob) {
+        return { username: user, mobile: mob };
+      }
+    }
+    return null;
+  });
+
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'SIGNUP'>('LOGIN');
+
+  // Login form state
+  const [authIdentifier, setAuthIdentifier] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+
+  // Signup form state
+  const [signupMobile, setSignupMobile] = useState('');
+  const [signupUsername, setSignupUsername] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSuccessMsg, setAuthSuccessMsg] = useState('');
+
   // Dynamic Caste-Koottam Configuration (synced with admin settings)
   const [casteKoottamConfig, setCasteKoottamConfig] = useState<CasteKoottamConfig>(() => {
     if (typeof window !== 'undefined') {
@@ -183,10 +218,11 @@ export function Step1PersonalInfo({
     resolver: zodResolver(step1Schema) as any,
     defaultValues: {
       whatsappNumber: initialData?.whatsappNumber || (typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : ''),
+      username: initialData?.username || (typeof window !== 'undefined' ? localStorage.getItem('namma_thanivivaram_username') || localStorage.getItem('namma_user_name') || '' : ''),
       secondaryMobile: initialData?.secondaryMobile || '',
       email: initialData?.email || '',
-      password: initialData?.password || '123456',
-      confirmPassword: initialData?.confirmPassword || '123456',
+      password: initialData?.password || '',
+      confirmPassword: initialData?.confirmPassword || '',
       hideMobile: initialData?.hideMobile ?? false,
       hideAddress: initialData?.hideAddress ?? false,
       hidePhoto: initialData?.hidePhoto ?? false,
@@ -211,7 +247,7 @@ export function Step1PersonalInfo({
 
       heightCm: initialData?.heightCm || 168,
       weightKg: initialData?.weightKg || '',
-      physicalCondition: initialData?.physicalCondition || '',
+      physicalCondition: initialData?.physicalCondition || 'NORMAL',
       complexion: initialData?.complexion || '',
       motherTongue: initialData?.motherTongue || '',
 
@@ -220,6 +256,7 @@ export function Step1PersonalInfo({
       divorceYear: initialData?.divorceYear || '',
       haveChildren: initialData?.haveChildren || false,
       childrenCount: initialData?.childrenCount || 0,
+      childrenDependency: initialData?.childrenDependency || 'DEPENDENT',
       childrenDetails: initialData?.childrenDetails || '',
 
       familyStatus: initialData?.familyStatus || '',
@@ -346,7 +383,167 @@ export function Step1PersonalInfo({
     }, 1500);
   };
 
+  // Sync Thanivivaram session on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
+      const mob = localStorage.getItem('namma_user_mobile') || '';
+      const user = localStorage.getItem('namma_thanivivaram_username') || localStorage.getItem('namma_user_name') || mob;
+      if (active && mob) {
+        setIsLoggedIn(true);
+        setThanivivaramUser({ username: user, mobile: mob });
+        setValue('whatsappNumber', mob, { shouldValidate: true });
+        if (user) setValue('username', user, { shouldValidate: true });
+      }
+    }
+  }, [setValue]);
+
+  const handleAuthLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+    const id = authIdentifier.trim();
+    if (!id) {
+      setAuthError(language === 'TA' ? 'மொபைல் எண் அல்லது பயனர் பெயரை உள்ளிடவும்' : 'Enter mobile number or username');
+      return;
+    }
+    if (!authPassword) {
+      setAuthError(language === 'TA' ? 'கடவுச்சொல்லை உள்ளிடவும்' : 'Enter password');
+      return;
+    }
+
+    setIsSubmittingAuth(true);
+    try {
+      const res = await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          identifier: id,
+          password: authPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAuthError(data.error || (language === 'TA' ? 'உள்நுழைவு தோல்வியடைந்தது. விவரங்களை சரிபார்க்கவும்.' : 'Login failed. Check your credentials.'));
+        return;
+      }
+
+      const user = data.user;
+      localStorage.setItem('namma_thanivivaram_active', 'true');
+      localStorage.setItem('namma_user_mobile', user.mobile);
+      localStorage.setItem('namma_thanivivaram_username', user.username);
+      localStorage.setItem('namma_user_name', user.username);
+
+      setIsLoggedIn(true);
+      setThanivivaramUser({ mobile: user.mobile, username: user.username });
+      setValue('whatsappNumber', user.mobile, { shouldValidate: true });
+      setValue('username', user.username, { shouldValidate: true });
+
+      setAuthSuccessMsg(language === 'TA' ? 'தனிவிவரத்தில் வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்! வரன் விவரங்களை நிரப்பலாம்.' : 'Successfully logged in! You can now fill candidate details.');
+      setAuthPassword('');
+    } catch (err: any) {
+      setAuthError(err.message || 'Login failed. Try again.');
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleAuthSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+    const cleanMob = signupMobile.replace(/\D/g, '').slice(-10);
+    if (cleanMob.length !== 10 || !/^[6-9]/.test(cleanMob)) {
+      setAuthError(language === 'TA' ? 'சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும் (6-9 இல் தொடங்க வேண்டும்)' : 'Enter a valid 10-digit mobile number starting with 6-9');
+      return;
+    }
+    const trimmedUser = signupUsername.trim();
+    if (trimmedUser.length < 3) {
+      setAuthError(language === 'TA' ? 'பயனர் பெயர் குறைந்தது 3 எழுத்துக்கள் கொண்டிருக்க வேண்டும்' : 'Username must be at least 3 characters');
+      return;
+    }
+    if (signupPassword.length < 4) {
+      setAuthError(language === 'TA' ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் கொண்டிருக்க வேண்டும்' : 'Password must be at least 4 characters');
+      return;
+    }
+    if (signupPassword !== signupConfirmPassword) {
+      setAuthError(language === 'TA' ? 'கடவுச்சொல் பொருந்தவில்லை' : 'Passwords do not match');
+      return;
+    }
+
+    setIsSubmittingAuth(true);
+    try {
+      const res = await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'signup',
+          mobile: cleanMob,
+          username: trimmedUser,
+          password: signupPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAuthError(data.error || (language === 'TA' ? 'பதிவு தோல்வியடைந்தது' : 'Signup failed'));
+        return;
+      }
+
+      const user = data.user;
+      localStorage.setItem('namma_thanivivaram_active', 'true');
+      localStorage.setItem('namma_user_mobile', user.mobile);
+      localStorage.setItem('namma_thanivivaram_username', user.username);
+      localStorage.setItem('namma_user_name', user.username);
+
+      setIsLoggedIn(true);
+      setThanivivaramUser({ mobile: user.mobile, username: user.username });
+      setValue('whatsappNumber', user.mobile, { shouldValidate: true });
+      setValue('username', user.username, { shouldValidate: true });
+
+      setAuthSuccessMsg(language === 'TA' ? 'புதிய தனிவிவரம் உருவாக்கப்பட்டது! வரன் விவரங்களை நிரப்பலாம்.' : 'Thanivivaram created successfully! You can now fill candidate details.');
+      setSignupPassword('');
+      setSignupConfirmPassword('');
+    } catch (err: any) {
+      setAuthError(err.message || 'Signup failed. Try again.');
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('namma_thanivivaram_active');
+    setIsLoggedIn(false);
+    setThanivivaramUser(null);
+    setValue('whatsappNumber', '');
+    setValue('username', '');
+    setAuthSuccessMsg('');
+    setAuthError('');
+  };
+
   const onFormSubmit = (data: Step1FormValues) => {
+    if (!isLoggedIn) {
+      setAuthError(language === 'TA' ? 'வரன் பதிவு செய்ய முதலில் தனிவிவரத்தில் உள்நுழையவும்' : 'Please log in or sign up to Thanivivaram first');
+      return;
+    }
+
+    // Persist Thanivivaram credentials locally
+    if (typeof window !== 'undefined') {
+      try {
+        if (data.username) {
+          localStorage.setItem('namma_thanivivaram_username', data.username);
+          localStorage.setItem('namma_user_name', data.username);
+        }
+        if (data.whatsappNumber) {
+          const clean = data.whatsappNumber.replace(/\D/g, '').slice(-10);
+          localStorage.setItem('namma_user_mobile', clean);
+        }
+        localStorage.setItem('namma_thanivivaram_active', 'true');
+      } catch (e) {
+        // ignore
+      }
+    }
+
     // Attach astrology houses to data payload
     const fullData = {
       ...data,
@@ -360,225 +557,21 @@ export function Step1PersonalInfo({
 
   return (
     <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      
-      {/* 1. ACCOUNT & CONTACT DETAILS */}
-      <div className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-primary/15 shadow-sm space-y-4 sm:space-y-6">
-        <div className="border-b border-primary/10 pb-3 sm:pb-4 flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base sm:text-xl font-black text-primary font-serif">
-              {language === 'TA' ? '1. தொடர்பு & கணக்கு விவரங்கள்' : '1. Contact & Account Details'}
-            </h3>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {language === 'TA' ? 'சுயவிவர கணக்கு உருவாக்கம் மற்றும் தொடர்புக்குப் பயன்படும்' : 'Used for profile creation, account login, and candidate contact'}
-            </p>
-          </div>
-          <span className="text-[11px] sm:text-xs font-bold text-[#D4AF37] bg-primary/5 px-2.5 sm:px-3 py-1 rounded-full border border-[#D4AF37]/30 shrink-0">
-            Mandatory
-          </span>
-        </div>
 
-        {/* IMPORTANT NOTICE: Mobile Number is Essential */}
-        <div className="bg-gradient-to-r from-amber-50/90 via-rose-50/40 to-amber-50/90 border-2 border-[#D4AF37] rounded-xl sm:rounded-2xl p-3.5 sm:p-4.5 flex items-start gap-3 shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-primary text-[#D4AF37] flex items-center justify-center shrink-0 shadow-xs mt-0.5">
-            <Phone className="w-5 h-5" />
-          </div>
-          <div className="space-y-1 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-xs sm:text-sm font-black text-primary font-serif">
-                {language === 'TA' ? 'வரன் பதிவு செய்ய மொபைல் எண் மிக முக்கியம்' : 'Mobile Number is Essential to Create Profile'}
-              </h4>
-              <span className="bg-primary text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
-                {language === 'TA' ? 'கட்டாயத் தேவை' : 'Mandatory'}
-              </span>
-            </div>
-            <p className="text-xs text-amber-950/90 font-medium leading-relaxed">
-              {language === 'TA'
-                ? 'உங்கள் வரன் சுயவிவரக் கணக்கு (Profile Account) உருவாக்க, வரன்களை நிர்வகிக்க, மற்றும் வரன் பொருத்தம் குறித்த முக்கிய தொடர்புகளைப் பெற இந்த 10 இலக்க மொபைல் எண் கட்டாயமாகும்.'
-                : 'Your candidate profile account is registered and accessed using this 10-digit mobile number. It is required for profile management, dashboard access, and authentic communications.'}
-            </p>
-          </div>
-        </div>
-
-        {/* PRIMARY MOBILE NUMBER (PROMINENT INPUT CARD) */}
-        <div className="bg-[#FFFDF9] border-2 border-primary/25 hover:border-primary/45 rounded-2xl p-4 sm:p-5 transition-all shadow-xs space-y-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <label className="text-xs sm:text-sm font-black text-primary uppercase flex items-center gap-1.5 after:content-['*'] after:ml-0.5 after:text-rose-600">
-              <Phone className="w-4 h-4 text-[#D4AF37]" />
-              <span>{language === 'TA' ? 'முதன்மை மொபைல் எண் (Primary Mobile Number)' : 'Primary Mobile Number'}</span>
-            </label>
-
-            {/* Live status badge */}
-            {isMobileValid ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 animate-in fade-in">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{language === 'TA' ? 'சரியான மொபைல் எண்' : 'Valid 10-digit Mobile'}</span>
-              </span>
-            ) : cleanMobileDigits.length > 0 ? (
-              <span className="text-[11px] font-bold text-amber-700 bg-amber-100/80 px-2.5 py-0.5 rounded-full">
-                {cleanMobileDigits.length}/10 {language === 'TA' ? 'இலக்கங்கள்' : 'digits'}
-              </span>
-            ) : (
-              <span className="text-[10px] font-black uppercase text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                {language === 'TA' ? 'கட்டாயம்' : 'Required'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex">
-            <span className="inline-flex items-center px-3.5 sm:px-4 rounded-l-xl border-2 border-r-0 border-gray-300 bg-gray-100 text-gray-800 font-bold text-sm shrink-0">
-              +91
-            </span>
-            <input
-              type="tel"
-              maxLength={10}
-              {...register('whatsappNumber')}
-              onChange={(e) => {
-                const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                setValue('whatsappNumber', cleaned, { shouldValidate: true });
-              }}
-              placeholder="9876543210"
-              className="w-full h-12 px-3.5 sm:px-4 rounded-r-xl border-2 border-gray-300 bg-white text-gray-900 font-bold font-mono text-base tracking-wider focus:border-primary focus:outline-none transition-all"
-            />
-          </div>
-
-          {errors.whatsappNumber ? (
-            <p className="text-xs text-rose-600 font-bold mt-2 flex items-center gap-1">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{errors.whatsappNumber.message}</span>
-            </p>
-          ) : (
-            <p className="text-[11px] text-gray-500 mt-1">
-              {language === 'TA'
-                ? 'சுயவிவர கணக்கு மேலாண்மை, பயோடேட்டா பார்வை மற்றும் வரன் பொருத்தம் குறித்த தகவல்கள் இந்த எண்ணிற்கே உறுதி செய்யப்படும்.'
-                : 'Profile account management, biodata viewing, and match notifications will be anchored to this number.'}
-            </p>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-6 pt-1">
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-              {language === 'TA' ? 'கூடுதல் தொலைபேசி எண் (Secondary Mobile)' : 'Secondary Mobile Number (Optional)'}
-            </label>
-            <input
-              type="tel"
-              maxLength={10}
-              {...register('secondaryMobile')}
-              onChange={(e) => {
-                const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                setValue('secondaryMobile', cleaned);
-              }}
-              placeholder="9876543210"
-              className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-              {language === 'TA' ? 'மின்னஞ்சல் முகவரி (Email)' : 'Email Address (Optional)'}
-            </label>
-            <input
-              type="email"
-              {...register('email')}
-              placeholder="example@gmail.com"
-              className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 sm:col-span-2">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-                {language === 'TA' ? 'கடவுச்சொல் (விருப்பத்தேர்வு)' : 'Password (Optional)'}
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  {...register('password')}
-                  placeholder="••••••••"
-                  className="w-full h-11 px-3.5 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-              {errors.password && <p className="text-xs text-red-600 font-semibold mt-1">{errors.password.message}</p>}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-                {language === 'TA' ? 'கடவுச்சொல் உறுதி செய்க' : 'Confirm Password'}
-              </label>
-              <div className="relative">
-                <input
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  {...register('confirmPassword')}
-                  placeholder="••••••••"
-                  className="w-full h-11 px-3.5 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
-                >
-                  {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-              {errors.confirmPassword && <p className="text-xs text-red-600 font-semibold mt-1">{errors.confirmPassword.message}</p>}
-            </div>
-          </div>
-        </div>
-
-        {/* Privacy Toggles */}
-        <div className="bg-[#FFFDF9] border border-primary/10 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 mt-4">
-          <h4 className="text-xs font-bold text-primary uppercase mb-2.5 sm:mb-3 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            {language === 'TA' ? 'தனியுரிமை கட்டுப்பாடுகள் (Privacy Switches)' : 'Privacy Protection Controls'}
-          </h4>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                {...register('hideMobile')}
-                className="w-4 h-4 rounded text-primary focus:ring-primary border-gray-300 accent-primary"
-              />
-              <span className="text-xs text-gray-700 font-medium">
-                {language === 'TA' ? 'மொபைல் எண்ணை மறைக்கவும்' : 'Hide Mobile Number'}
-              </span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                {...register('hideAddress')}
-                className="w-4 h-4 rounded text-primary focus:ring-primary border-gray-300 accent-primary"
-              />
-              <span className="text-xs text-gray-700 font-medium">
-                {language === 'TA' ? 'வீட்டு முகவரியை மறைக்கவும்' : 'Hide House Address'}
-              </span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                {...register('hidePhoto')}
-                className="w-4 h-4 rounded text-primary focus:ring-primary border-gray-300 accent-primary"
-              />
-              <span className="text-xs text-gray-700 font-medium">
-                {language === 'TA' ? 'புகைப்படத்தை மறைக்கவும்' : 'Hide Photo from Public'}
-              </span>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. PERSONAL DEMOGRAPHICS */}
+      {/* 1. CANDIDATE / VARAN DETAILS */}
       <div className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-primary/15 shadow-sm space-y-4 sm:space-y-6">
         <div className="border-b border-primary/10 pb-3 sm:pb-4">
-          <h3 className="text-base sm:text-xl font-black text-primary font-serif">
-            {language === 'TA' ? '2. தனிநபர் விவரங்கள் (Personal Details)' : '2. Personal Demographics'}
-          </h3>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary font-black text-sm">
+              1
+            </span>
+            <h3 className="text-base sm:text-xl font-black text-primary font-serif">
+              {language === 'TA' ? 'வரன் விவரங்கள் (Varan / Candidate Details)' : '1. Varan / Candidate Details'}
+            </h3>
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            {language === 'TA' ? 'திருமணம் செய்யவிருக்கும் வரனின் தனிநபர் விவரங்களை இங்கே உள்ளிடவும்.' : 'Enter the personal demographics of the candidate bride/groom.'}
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
@@ -603,11 +596,10 @@ export function Step1PersonalInfo({
                     setValue('profileFor', opt.id);
                     if (opt.g) setValue('gender', opt.g as any);
                   }}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    watchProfileFor === opt.id
-                      ? 'bg-primary text-white border-primary shadow-xs'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-primary/40'
-                  }`}
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${watchProfileFor === opt.id
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-white text-gray-700 border-gray-300 hover:border-primary/40'
+                    }`}
                 >
                   {language === 'TA' ? opt.ta : opt.en}
                 </button>
@@ -615,45 +607,52 @@ export function Step1PersonalInfo({
             </div>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 md:col-span-1">
             <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 after:content-['*'] after:ml-1 after:text-primary">
-              {language === 'TA' ? 'முழுப்பெயர் (Full Name)' : 'Full Name'}
+              {language === 'TA' ? 'முழுப்பெயர்' : 'Full Name'}
             </label>
             <input
               type="text"
               {...register('fullName')}
-              placeholder="e.g. S. Karthik"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
             {errors.fullName && <p className="text-xs text-red-600 font-semibold mt-1">{errors.fullName.message}</p>}
           </div>
 
-          <div>
+          <div className="sm:col-span-2 md:col-span-2">
             <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 after:content-['*'] after:ml-1 after:text-primary">
-              {language === 'TA' ? 'பாலினம் (Gender)' : 'Gender'}
+              {language === 'TA' ? 'பாலினம்' : 'Gender'}
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setValue('gender', 'MALE')}
-                className={`h-11 rounded-xl text-xs font-bold transition-all border ${
-                  watchGender === 'MALE'
-                    ? 'bg-primary text-white border-primary shadow-xs'
-                    : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
+                className={`flex-1 min-w-[88px] min-h-[44px] py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all border cursor-pointer flex items-center justify-center ${watchGender === 'MALE'
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
               >
-                {language === 'TA' ? 'ஆண் (Male)' : 'Male'}
+                {language === 'TA' ? 'ஆண்' : 'Male'}
               </button>
               <button
                 type="button"
                 onClick={() => setValue('gender', 'FEMALE')}
-                className={`h-11 rounded-xl text-xs font-bold transition-all border ${
-                  watchGender === 'FEMALE'
-                    ? 'bg-primary text-white border-primary shadow-xs'
-                    : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
+                className={`flex-1 min-w-[88px] min-h-[44px] py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all border cursor-pointer flex items-center justify-center ${watchGender === 'FEMALE'
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
               >
-                {language === 'TA' ? 'பெண் (Female)' : 'Female'}
+                {language === 'TA' ? 'பெண்' : 'Female'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setValue('gender', 'TRANSGENDER')}
+                className={`flex-1 min-w-[130px] min-h-[44px] py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all border cursor-pointer flex items-center justify-center whitespace-nowrap ${watchGender === 'TRANSGENDER'
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
+              >
+                {language === 'TA' ? 'திருநங்கை/நம்பி' : 'Transgender'}
               </button>
             </div>
           </div>
@@ -684,7 +683,6 @@ export function Step1PersonalInfo({
             <input
               type="text"
               {...register('birthTime')}
-              placeholder="e.g. 10:45 AM"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
           </div>
@@ -696,7 +694,6 @@ export function Step1PersonalInfo({
             <input
               type="text"
               {...register('birthPlace')}
-              placeholder="e.g. Coimbatore, Tamil Nadu"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
           </div>
@@ -724,7 +721,6 @@ export function Step1PersonalInfo({
             <input
               type="number"
               {...register('weightKg', { valueAsNumber: true })}
-              placeholder="65"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
           </div>
@@ -852,7 +848,6 @@ export function Step1PersonalInfo({
             <input
               type="text"
               {...register('subCaste')}
-              placeholder="e.g. Kongu, Sengunthar"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
           </div>
@@ -874,26 +869,21 @@ export function Step1PersonalInfo({
             >
               <option value="">{koottamFieldMeta.placeholder}</option>
               <option value="Discuss (நேரில் பேசிக்கொள்ளலாம்)" className="font-bold text-emerald-800 bg-emerald-50">
-                {language === 'TA' ? '🤝 நேரில் பேசிக்கொள்ளலாம் (Discuss)' : '🤝 Discuss (To be discussed)'}
+                {language === 'TA' ? '🤝 நேரில் பேசிக்கொள்ளலாம்' : '🤝 Discuss'}
               </option>
               {availableKoottams
                 .filter((k) => !k.includes('Discuss'))
                 .map((k) => (
-                  <option key={k} value={k}>{k}</option>
+                  <option key={k} value={k}>{formatKoottamLabel(k, language)}</option>
                 ))}
               <option value="Other / Not Listed" className="text-gray-600">
-                {language === 'TA' ? 'மற்றவை / பட்டியலில் இல்லை (Other / Not Listed)' : 'Other / Not Listed'}
+                {language === 'TA' ? 'மற்றவை / பட்டியலில் இல்லை' : 'Other / Not Listed'}
               </option>
             </select>
             {watchKoottam === 'Other / Not Listed' && (
               <input
                 type="text"
                 {...register('customKoottam')}
-                placeholder={
-                  language === 'TA'
-                    ? `உங்கள் ${koottamFieldMeta.title.split('(')[0].trim()}-ஐ உள்ளிடவும்`
-                    : 'Enter your specific Gotram / Koottam / Clan'
-                }
                 className="w-full h-11 mt-2 px-3.5 rounded-xl border border-gray-300 bg-white text-gray-900 font-medium text-sm focus:border-primary focus:outline-none transition-all"
               />
             )}
@@ -906,7 +896,6 @@ export function Step1PersonalInfo({
             <input
               type="text"
               {...register('city')}
-              placeholder="e.g. Coimbatore / Tiruppur / Chennai"
               className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
             {errors.city && <p className="text-xs text-red-600 font-semibold mt-1">{errors.city.message}</p>}
@@ -919,10 +908,51 @@ export function Step1PersonalInfo({
             <textarea
               rows={2}
               {...register('address')}
-              placeholder="Door No, Street Name, Landmark, Area, Pincode"
               className="w-full p-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
             {errors.address && <p className="text-xs text-red-600 font-semibold mt-1">{errors.address.message}</p>}
+          </div>
+        </div>
+
+        {/* Privacy Controls */}
+        <div className="pt-4 border-t border-gray-100">
+          <div className="bg-amber-50/60 border border-amber-300/80 rounded-2xl p-4 sm:p-5">
+            <h4 className="text-xs font-bold text-gray-700 uppercase mb-2.5 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>{language === 'TA' ? 'தனியுரிமை விருப்பங்கள் (Privacy Options)' : 'Privacy Options'}</span>
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  {...register('hideMobile')}
+                  className="w-4 h-4 rounded text-primary border-gray-300 accent-primary"
+                />
+                <span className="text-xs text-gray-700 font-medium">
+                  {language === 'TA' ? 'மொபைல் எண்ணை மறைக்கவும்' : 'Hide Mobile Number'}
+                </span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  {...register('hideAddress')}
+                  className="w-4 h-4 rounded text-primary border-gray-300 accent-primary"
+                />
+                <span className="text-xs text-gray-700 font-medium">
+                  {language === 'TA' ? 'வீட்டு முகவரியை மறைக்கவும்' : 'Hide House Address'}
+                </span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  {...register('hidePhoto')}
+                  className="w-4 h-4 rounded text-primary border-gray-300 accent-primary"
+                />
+                <span className="text-xs text-gray-700 font-medium">
+                  {language === 'TA' ? 'புகைப்படத்தை மறைக்கவும்' : 'Hide Photo from Public'}
+                </span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -942,11 +972,10 @@ export function Step1PersonalInfo({
                 key={st.id}
                 type="button"
                 onClick={() => setValue('maritalStatus', st.id as any)}
-                className={`h-11 px-2 rounded-xl text-xs font-bold transition-all border ${
-                  watchMaritalStatus === st.id
-                    ? 'bg-primary text-white border-primary shadow-xs'
-                    : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
+                className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${watchMaritalStatus === st.id
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
               >
                 {language === 'TA' ? st.nameTa : st.nameEn}
               </button>
@@ -962,7 +991,6 @@ export function Step1PersonalInfo({
                 <input
                   type="text"
                   {...register('marriageYear')}
-                  placeholder="e.g. 2018"
                   className="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white text-gray-900 text-xs font-medium"
                 />
               </div>
@@ -973,7 +1001,6 @@ export function Step1PersonalInfo({
                 <input
                   type="text"
                   {...register('divorceYear')}
-                  placeholder="e.g. 2022"
                   className="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white text-gray-900 text-xs font-medium"
                 />
               </div>
@@ -991,6 +1018,49 @@ export function Step1PersonalInfo({
                   <option value="true">{language === 'TA' ? 'ஆம் (Yes)' : 'Yes'}</option>
                 </select>
               </div>
+
+              {Boolean(watch('haveChildren')) && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-amber-900 uppercase mb-1">
+                      {language === 'TA' ? 'குழந்தைகள் எண்ணிக்கை (Count)' : 'No. of Children'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      {...register('childrenCount', { valueAsNumber: true })}
+                      className="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white text-gray-900 text-xs font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-amber-900 uppercase mb-1">
+                      {language === 'TA' ? 'குழந்தைகள் நிலை (Dependency)' : 'Children Dependency'}
+                    </label>
+                    <select
+                      {...register('childrenDependency')}
+                      className="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white text-gray-900 text-xs font-medium"
+                    >
+                      <option value="DEPENDENT">
+                        {language === 'TA' ? 'சார்ந்துள்ளார்கள் (Dependent)' : 'Dependent'}
+                      </option>
+                      <option value="NOT_DEPENDENT">
+                        {language === 'TA' ? 'சார்ந்திருக்கவில்லை (Not Dependent)' : 'Not Dependent'}
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-amber-900 uppercase mb-1">
+                      {language === 'TA' ? 'குழந்தைகள் விவரம் / வயது' : 'Children Details / Age'}
+                    </label>
+                    <input
+                      type="text"
+                      {...register('childrenDetails')}
+                      className="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white text-gray-900 text-xs font-medium"
+                    />
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -1022,15 +1092,15 @@ export function Step1PersonalInfo({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-6">
             <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 after:content-['*'] after:ml-1 after:text-primary">
-                {language === 'TA' ? 'ராசி (Rasi)' : 'Rasi'}
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                {language === 'TA' ? 'ராசி (Rasi - விருப்பத்தேர்வு)' : 'Rasi (Optional)'}
               </label>
               <select
                 value={selectedRasi}
                 onChange={handleRasiChange}
                 className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
               >
-                <option value="">-- {language === 'TA' ? 'ராசியைத் தேர்வு செய்யவும்' : 'Select Rasi'} --</option>
+                <option value="">-- {language === 'TA' ? 'ராசியைத் தேர்வு செய்யவும் (விருப்பத்தேர்வு)' : 'Select Rasi (Optional)'} --</option>
                 {rasiOptions.map((r) => (
                   <option key={r.value} value={r.value}>
                     {language === 'TA' ? r.ta : r.en}
@@ -1040,14 +1110,14 @@ export function Step1PersonalInfo({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 after:content-['*'] after:ml-1 after:text-primary">
-                {language === 'TA' ? 'நட்சத்திரம் (Nakshatram)' : 'Nakshatram'}
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                {language === 'TA' ? 'நட்சத்திரம் (Nakshatram - விருப்பத்தேர்வு)' : 'Nakshatram (Optional)'}
               </label>
               <select
                 {...register('nakshatram')}
                 className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
               >
-                <option value="">-- {language === 'TA' ? 'நட்சத்திரத்தைத் தேர்வு செய்யவும்' : 'Select Nakshatram'} --</option>
+                <option value="">-- {language === 'TA' ? 'நட்சத்திரத்தைத் தேர்வு செய்யவும் (விருப்பத்தேர்வு)' : 'Select Nakshatram (Optional)'} --</option>
                 {availableNakshatras.map((n) => (
                   <option key={n.value} value={n.value}>
                     {language === 'TA' ? n.ta : n.en}
@@ -1060,7 +1130,7 @@ export function Step1PersonalInfo({
           {/* Dosham Checkboxes */}
           <div>
             <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
-              {language === 'TA' ? 'தோஷ அமைப்புகள் (Dosham Details)' : 'Dosham Configuration'}
+              {language === 'TA' ? 'தோஷ அமைப்புகள் (Dosham Details - விருப்பத்தேர்வு)' : 'Dosham Configuration (Optional)'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
               {[
@@ -1068,7 +1138,8 @@ export function Step1PersonalInfo({
                 { id: 'RAHU_KETHU', nameEn: 'Rahu - Ketu Dosham', nameTa: '🪐 ராகு - கேது தோஷம்' },
                 { id: 'SEVVAI', nameEn: 'Sevvai / Manglik Dosham', nameTa: '🔴 செவ்வாய் தோஷம்' },
                 { id: 'SEVVAI_RAHU_KETHU', nameEn: 'Sevvai & Rahu-Ketu Both', nameTa: '⚡ செவ்வாய் & ராகு-கேது இரண்டும்' },
-                { id: 'NAGA', nameEn: 'Naga & Other Doshams', nameTa: '🔮 நாக தோஷம் / இதர தோஷங்கள்' },
+                { id: 'NAGA', nameEn: 'Naga Dosham', nameTa: '🐍 நாக தோஷம்' },
+                { id: 'OTHER', nameEn: 'Other Doshams', nameTa: '🔮 இதர தோஷங்கள்' },
               ].map((d) => {
                 const isChecked = d.id === 'SEVVAI_RAHU_KETHU'
                   ? watchDoshams?.includes('SEVVAI_RAHU_KETHU') || (watchDoshams?.includes('SEVVAI') && watchDoshams?.includes('RAHU_KETHU'))
@@ -1090,43 +1161,16 @@ export function Step1PersonalInfo({
                         toggleDosham(d.id);
                       }
                     }}
-                    className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center gap-2 select-none ${
-                      isChecked
-                        ? 'bg-primary text-white border-primary shadow-xs'
-                        : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:border-primary/40'
-                    }`}
+                    className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center gap-2 select-none ${isChecked
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:border-primary/40'
+                      }`}
                   >
                     <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${isChecked ? 'bg-white text-primary border-white' : 'border-gray-400'}`}>
                       {isChecked && <CheckCircle2 className="w-3.5 h-3.5" />}
                     </div>
                     <span>{language === 'TA' ? d.nameTa : d.nameEn}</span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Compatible Porutham Nakshatras Multi-select chips */}
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
-              {language === 'TA' ? 'பொருத்தமான நட்சத்திரங்கள் (Compatible Porutham Nakshatras)' : 'Compatible Porutham Nakshatras'}
-            </label>
-            <div className="flex flex-wrap gap-1 sm:gap-1.5 max-h-48 overflow-y-auto p-2.5 sm:p-3 rounded-2xl border border-gray-200 bg-[#FFFDF9]">
-              {allNakshatras.map((nak) => {
-                const isSelected = watchPorutham?.includes(nak.value);
-                return (
-                  <button
-                    key={nak.value}
-                    type="button"
-                    onClick={() => togglePoruthaNakshatra(nak.value)}
-                    className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all border cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#D4AF37] text-white border-[#D4AF37] shadow-xs'
-                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    {language === 'TA' ? nak.ta : nak.en}
-                  </button>
                 );
               })}
             </div>
@@ -1174,7 +1218,6 @@ export function Step1PersonalInfo({
                 <input
                   type="text"
                   {...register(`educationList.${index}.degree`)}
-                  placeholder="e.g. B.E Computer Science / MBBS / B.Com"
                   className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-xs font-medium"
                 />
               </div>
@@ -1182,7 +1225,6 @@ export function Step1PersonalInfo({
                 <input
                   type="text"
                   {...register(`educationList.${index}.institution`)}
-                  placeholder="College / University Name"
                   className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-xs font-medium"
                 />
               </div>

@@ -329,7 +329,12 @@ export async function registerProfileWithPrisma(formData: any) {
     const email = formData.email || `${cleanMobile}@nammamatrimony.local`;
 
     // Map gender enum
-    const gender = formData.gender === 'FEMALE' ? 'FEMALE' : 'MALE';
+    const gender =
+      formData.gender === 'FEMALE'
+        ? 'FEMALE'
+        : formData.gender === 'TRANSGENDER'
+          ? 'TRANSGENDER'
+          : 'MALE';
 
     // Map marital status
     let maritalStatus: any = 'NEVER_MARRIED';
@@ -384,6 +389,8 @@ export async function registerProfileWithPrisma(formData: any) {
 
     let primaryUserId = existingUser?.id;
 
+    const chosenUsername = (formData.username || '').trim() || (formData.fullName || '').trim() || cleanMobile;
+
     if (!existingUser) {
       primaryUserId = crypto.randomUUID();
       const { error: userErr } = await supabase.from('User').insert([{
@@ -392,7 +399,7 @@ export async function registerProfileWithPrisma(formData: any) {
         email,
         password: formData.password || null,
         whatsappProfileDeliveryNumber: formData.whatsappNumber || null,
-        userid: `ACC-${cleanMobile}`,
+        userid: chosenUsername,
         role: 'USER',
         status: 'ACTIVE',
         updatedAt: new Date().toISOString(),
@@ -400,6 +407,11 @@ export async function registerProfileWithPrisma(formData: any) {
       if (userErr) {
         console.error('Supabase User insertion error:', userErr);
         throw new Error(userErr.message || 'Failed to create user account');
+      }
+    } else if (formData.username && formData.username.trim()) {
+      const cleanU = formData.username.trim();
+      if (!existingUser.userid || existingUser.userid.startsWith('ACC-') || existingUser.userid.toLowerCase().startsWith('nm-')) {
+        await supabase.from('User').update({ userid: cleanU, updatedAt: new Date().toISOString() }).eq('id', existingUser.id);
       }
     }
 
@@ -474,7 +486,7 @@ export async function registerProfileWithPrisma(formData: any) {
       lob: formData.birthPlace || formData.placeOfBirth || null,
       height: parseFloat(formData.heightCm || formData.height) || 165,
       weight: parseFloat(formData.weightKg || formData.weight) || 60,
-      physicalCondition: formData.physicalCondition || null,
+      physicalCondition: formData.physicalCondition || 'NORMAL',
       skinColour: formData.complexion || null,
       maritalStatus,
       familyStatus: formData.familyStatus || null,
@@ -548,6 +560,8 @@ export async function registerProfileWithPrisma(formData: any) {
           expectsThottamLand: Boolean(formData.expectsThottamLand),
           expectsVacantLand: Boolean(formData.expectsVacantLand),
           openToRemarriage: Boolean(formData.openToRemarriage),
+          excludeSelfKulam: formData.excludeSelfKulam !== undefined ? Boolean(formData.excludeSelfKulam) : true,
+          preferredKulams: Array.isArray(formData.preferredKulams) ? formData.preferredKulams : [],
           distanceRadiusKm: formData.distanceRadiusKm ? Number(formData.distanceRadiusKm) : null,
           preferredCity1: formData.preferredCity1 || null,
           preferredCity2: formData.preferredCity2 || null,
@@ -562,7 +576,9 @@ export async function registerProfileWithPrisma(formData: any) {
       casteCertificateUrl: formData.casteCertificateUrl || null,
       haveChildren: Boolean(formData.haveChildren === true || formData.haveChildren === 'Yes'),
       numberOfChildren: parseInt(formData.childrenCount) || 0,
-      childrenAge: formData.childrenDetails || null,
+      childrenAge: formData.childrenDetails
+        ? `${formData.childrenDetails}${formData.childrenDependency ? ` (${formData.childrenDependency === 'NOT_DEPENDENT' ? 'Not Dependent' : 'Dependent'})` : ''}`
+        : (formData.haveChildren && formData.childrenDependency ? (formData.childrenDependency === 'NOT_DEPENDENT' ? 'Not Dependent' : 'Dependent') : null),
     };
 
     let actualProfileId = targetProfileId;

@@ -35,12 +35,16 @@ import {
   Lock,
   LogOut,
   Download,
+  Edit3,
+  Share2,
 } from 'lucide-react';
 import BrandLogo from '@/frontend/components/BrandLogo';
 import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileView';
 import CasteKoottamManager from './CasteKoottamManager';
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import { BRANDING } from '@/constants/branding';
+import { translateTerm } from '@/constants/demographics';
+import { formatKoottamLabel } from '@/constants/casteKoottam';
 import {
   DoshamGroupKey,
   DOSHAM_GROUPS,
@@ -53,7 +57,7 @@ export default function AdminConsole() {
 
   // Authentication State
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
-  const [adminUsername, setAdminUsername] = useState('SELSOFT');
+  const [adminUsername, setAdminUsername] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -70,11 +74,12 @@ export default function AdminConsole() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
-  const [adminActiveTab, setAdminActiveTab] = useState<'PROFILES' | 'CASTE_KOOTTAM'>('PROFILES');
+  const [adminActiveTab, setAdminActiveTab] = useState<'PROFILES' | 'CASTE_KOOTTAM' | 'USER_ACCOUNTS'>('PROFILES');
+  const [userAccountSearch, setUserAccountSearch] = useState('');
 
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
-  const [genderFilter, setGenderFilter] = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
+  const [genderFilter, setGenderFilter] = useState<'ALL' | 'MALE' | 'FEMALE' | 'TRANSGENDER'>('ALL');
   const [doshamFilter, setDoshamFilter] = useState<DoshamGroupKey>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -84,6 +89,7 @@ export default function AdminConsole() {
   const [denyReason, setDenyReason] = useState('Incomplete or unverified details');
   const [candidateToDelete, setCandidateToDelete] = useState<any | null>(null);
   const [actionInProgressId, setActionInProgressId] = useState<string | null>(null);
+  const [openActionCardId, setOpenActionCardId] = useState<string | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{
     url: string;
@@ -199,10 +205,14 @@ export default function AdminConsole() {
           fetchProfiles(true);
         } else {
           setIsAuthenticated(false);
+          setAdminUsername('');
+          setAdminPassword('');
           setIsLoading(false);
         }
       } catch {
         setIsAuthenticated(false);
+        setAdminUsername('');
+        setAdminPassword('');
         setIsLoading(false);
       }
     };
@@ -259,6 +269,7 @@ export default function AdminConsole() {
     }
     setIsAuthenticated(false);
     setProfiles([]);
+    setAdminUsername('');
     setAdminPassword('');
     showToast(language === 'TA' ? 'நிர்வாக பலகையிலிருந்து வெளியேறப்பட்டது' : 'Logged out from Admin Console');
   };
@@ -304,7 +315,30 @@ export default function AdminConsole() {
 
       return true;
     });
-  }, [profiles, statusFilter, genderFilter, searchQuery]);
+  }, [profiles, statusFilter, genderFilter, doshamFilter, searchQuery]);
+
+  const userAccounts = useMemo(() => {
+    const groups: Record<string, { mobile: string; email: string; username: string; profiles: any[] }> = {};
+    for (const p of profiles) {
+      const mobile = p.userContact?.mobile || p.profileCreatedBy || p.whatsappNumber || 'Unknown';
+      const email = p.userContact?.email && !p.userContact.email.includes('@nammamatrimony.local') ? p.userContact.email : '';
+      const username = p.userContact?.username || p.jathagamData?.username || p.name || mobile;
+      if (!groups[mobile]) {
+        groups[mobile] = { mobile, email, username, profiles: [] };
+      }
+      groups[mobile].profiles.push(p);
+    }
+    const list = Object.values(groups);
+    if (!userAccountSearch.trim()) return list;
+    const q = userAccountSearch.toLowerCase().trim();
+    return list.filter(
+      (acc) =>
+        acc.mobile.toLowerCase().includes(q) ||
+        acc.username.toLowerCase().includes(q) ||
+        acc.email.toLowerCase().includes(q) ||
+        acc.profiles.some((p) => (p.name || '').toLowerCase().includes(q) || (p.displayId || '').toLowerCase().includes(q))
+    );
+  }, [profiles, userAccountSearch]);
 
   const isAllExpanded = useMemo(() => {
     if (filteredProfiles.length === 0) return false;
@@ -325,6 +359,33 @@ export default function AdminConsole() {
       });
       setExpandedProfileIds(all);
     }
+  };
+
+  const handleEditProfile = (candidate: any) => {
+    const dispId = candidate.displayId || candidate.registrationId || candidate.id || '';
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('namma_matrimony_draft', JSON.stringify(candidate));
+      window.location.href = `/register?edit=${encodeURIComponent(dispId)}`;
+    }
+  };
+
+  const handleWhatsAppShare = (c: any) => {
+    const dispId = c.displayId || c.registrationId || c.refId || 'NM-0001';
+    const cName = c.fullName || c.name || 'வரன்';
+    const cGender = c.gender === 'FEMALE' ? 'மணமகள்' : c.gender === 'TRANSGENDER' ? 'திருநங்கை / திருநம்பி' : 'மணமகன்';
+    const cAge = calculateAge(c.dob) || c.age;
+    const text = `*நம்ம மேட்ரிமோனி - ${cGender} சுயவிவரம்*
+------------------------------------
+*பதிவு எண் (ID):* ${dispId}
+*பெயர்:* ${cName}
+${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & குலம்:* ${c.caste || 'தமிழ் சமூகம்'} ${c.koottam || c.kootam ? `(${c.koottam || c.kootam})` : ''}
+*ராசி & நட்சத்திரம்:* ${c.rasi || '-'} • ${c.nakshatra || c.nakshatram || '-'}
+*கல்வி & பணி:* ${c.designation || c.workNature || 'பணியில்'} (${c.city || 'Tamil Nadu'})
+------------------------------------
+100% இலவச மேட்ரிமோனி தளம்: ${typeof window !== 'undefined' ? window.location.origin : ''}`;
+
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
   };
 
   // 3. Status Action Handler (Approve / Reject / Reset)
@@ -517,7 +578,11 @@ export default function AdminConsole() {
               </div>
             )}
 
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form onSubmit={handleLoginSubmit} autoComplete="off" data-form-type="other" className="space-y-4">
+              {/* Dummy hidden inputs to defeat browser password autofill heuristics */}
+              <input type="text" name="prevent_autofill_user" tabIndex={-1} aria-hidden="true" className="hidden" style={{ display: 'none' }} />
+              <input type="password" name="prevent_autofill_pwd" tabIndex={-1} aria-hidden="true" className="hidden" style={{ display: 'none' }} />
+
               <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
                   {language === 'TA' ? 'பயனர் பெயர் (Username)' : 'Username'}
@@ -526,10 +591,20 @@ export default function AdminConsole() {
                   <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
                   <input
                     type="text"
+                    name="admin_login_identity"
+                    id="admin_login_identity"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
+                    placeholder={language === 'TA' ? 'நிர்வாக பயனர் பெயர்' : 'Admin username'}
                     className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-gray-300 bg-white text-gray-900 font-semibold text-sm focus:border-primary focus:outline-none"
                     required
+                    autoFocus
                   />
                 </div>
               </div>
@@ -542,12 +617,19 @@ export default function AdminConsole() {
                   <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
                   <input
                     type={showAdminPassword ? 'text' : 'password'}
+                    name="admin_login_secret"
+                    id="admin_login_secret"
+                    autoComplete="new-password"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="••••••••"
                     className="w-full h-11 pl-10 pr-10 rounded-xl border border-gray-300 bg-white text-gray-900 font-semibold text-sm focus:border-primary focus:outline-none"
                     required
-                    autoFocus
                   />
                   <button
                     type="button"
@@ -605,20 +687,15 @@ export default function AdminConsole() {
               title="Return to Public Site"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{language === 'TA' ? 'முகப்பு' : 'Site'}</span>
+              <span>{language === 'TA' ? 'முகப்பு' : 'Home'}</span>
             </Link>
 
             <Link href="/admin" className="inline-flex items-center gap-2 group">
               <BrandLogo size="md" />
             </Link>
-
-            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-extrabold uppercase tracking-wider border border-primary/20">
-              <Shield className="w-3 h-3 text-[#D4AF37]" />
-              <span>Admin Console</span>
-            </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Refresh Button */}
             <button
               type="button"
@@ -628,7 +705,7 @@ export default function AdminConsole() {
               title="Reload Profiles"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
-              <span className="hidden md:inline">{language === 'TA' ? 'புதுப்பி' : 'Refresh'}</span>
+              <span className="hidden sm:inline">{language === 'TA' ? 'புதுப்பி' : 'Refresh'}</span>
             </button>
 
             {/* Language Switcher */}
@@ -640,27 +717,6 @@ export default function AdminConsole() {
             >
               <span>{language === 'TA' ? 'English' : 'தமிழ்'}</span>
             </button>
-
-            {/* Public Website Link (Port 3000) */}
-            <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-xs font-bold text-emerald-800 transition-all cursor-pointer shadow-2xs"
-              title="Open Public Matrimony Website on http://localhost:3000"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-700" />
-              <span>{language === 'TA' ? 'இணையதளம் (3000)' : 'Website (Port 3000)'}</span>
-            </a>
-
-            {/* Registered User Dashboard Link */}
-            <Link
-              href="/profile"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37] text-xs font-bold text-gray-900 transition-all cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5 text-primary" />
-              <span>{language === 'TA' ? 'பயனர் கணக்குகள்' : 'User Profiles'}</span>
-            </Link>
 
             {/* Logout Button */}
             <button
@@ -680,11 +736,11 @@ export default function AdminConsole() {
         
         {/* 1.5 ADMIN NAVIGATION & COMPACT STATS TOOLBAR (DE-CONGESTED / NO QUOTES) */}
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 sm:p-3 rounded-2xl border border-primary/15 shadow-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setAdminActiveTab('PROFILES')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base transition-all cursor-pointer ${
                 adminActiveTab === 'PROFILES'
                   ? 'bg-primary text-white shadow-sm'
                   : 'bg-stone-50 text-gray-700 hover:bg-stone-100 hover:text-primary border border-gray-200'
@@ -693,7 +749,7 @@ export default function AdminConsole() {
               <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
               <span>{language === 'TA' ? 'வரன் சரிபார்ப்பு & ஒப்புதல்' : 'Profile Approvals'}</span>
               {stats.pending > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-400 text-amber-950 font-black">
+                <span className="px-2 py-0.5 rounded-full text-xs bg-amber-400 text-amber-950 font-black">
                   {stats.pending}
                 </span>
               )}
@@ -702,7 +758,7 @@ export default function AdminConsole() {
             <button
               type="button"
               onClick={() => setAdminActiveTab('CASTE_KOOTTAM')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base transition-all cursor-pointer ${
                 adminActiveTab === 'CASTE_KOOTTAM'
                   ? 'bg-primary text-white shadow-sm'
                   : 'bg-stone-50 text-gray-700 hover:bg-stone-100 hover:text-primary border border-gray-200'
@@ -711,24 +767,149 @@ export default function AdminConsole() {
               <Sparkles className="w-4 h-4 text-[#D4AF37]" />
               <span>{language === 'TA' ? 'சாதி & கூட்டம் மேலாண்மை' : 'Caste & Koottam Manager'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setAdminActiveTab('USER_ACCOUNTS')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base transition-all cursor-pointer ${
+                adminActiveTab === 'USER_ACCOUNTS'
+                  ? 'bg-primary text-white shadow-sm'
+                  : 'bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37] text-gray-900'
+              }`}
+            >
+              <Users className="w-4 h-4 text-primary" />
+              <span>{language === 'TA' ? 'தனிவிவரக் கணக்குகள்' : 'Thanivivaram Accounts'}</span>
+              <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
+                adminActiveTab === 'USER_ACCOUNTS' ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
+              }`}>
+                {userAccounts.length}
+              </span>
+            </button>
           </div>
         </div>
 
         {adminActiveTab === 'CASTE_KOOTTAM' ? (
           <CasteKoottamManager language={language} showToast={showToast} />
+        ) : adminActiveTab === 'USER_ACCOUNTS' ? (
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-primary/15 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg sm:text-xl font-black text-primary font-serif flex items-center gap-2">
+                  <Users className="w-5 h-5 text-[#D4AF37]" />
+                  <span>{language === 'TA' ? 'தனிவிவரக் கணக்குகள் & பதிவு செய்த வரன்கள்' : 'Thanivivaram Accounts & Registered Profiles'}</span>
+                </h2>
+              </div>
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
+                <input
+                  type="text"
+                  value={userAccountSearch}
+                  onChange={(e) => setUserAccountSearch(e.target.value)}
+                  placeholder={language === 'TA' ? 'மொபைல் எண் அல்லது பெயரில் தேடுக...' : 'Search by mobile or name...'}
+                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 text-sm font-medium focus:border-primary focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {userAccounts.map((acc) => (
+                <div key={acc.mobile} className="bg-white rounded-2xl border-2 border-primary/15 p-4 sm:p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <User className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-base sm:text-lg font-black text-gray-900 truncate">{acc.username}</h3>
+                        <p className="text-sm font-mono font-bold text-primary flex items-center gap-1">
+                          <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>{acc.mobile}</span>
+                        </p>
+                        {acc.email && <p className="text-xs text-gray-500 truncate">{acc.email}</p>}
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black shrink-0">
+                      {acc.profiles.length} {language === 'TA' ? 'வரன்கள்' : 'Profiles'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {acc.profiles.map((p, idx) => {
+                      const pId = p.displayId || p.registrationId || `#${idx + 1}`;
+                      const pStatus = p.status || 'PENDING';
+                      return (
+                        <div
+                          key={p.id || pId}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFFDF9] border border-primary/10 hover:border-primary/30 transition-all"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-xs font-black text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                              {pId}
+                            </span>
+                            <span className="text-sm font-bold text-gray-900 truncate">{p.name || p.fullName}</span>
+                            <span
+                              className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                pStatus === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : pStatus === 'REJECTED'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {pStatus === 'APPROVED'
+                                ? (language === 'TA' ? 'ஒப்புதல்' : 'Approved')
+                                : pStatus === 'REJECTED'
+                                  ? (language === 'TA' ? 'நிராகரிப்பு' : 'Denied')
+                                  : (language === 'TA' ? 'நிலுவை' : 'Pending')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsAppShare(p)}
+                              className="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center transition-colors cursor-pointer"
+                              title={language === 'TA' ? 'பகிர்' : 'Share'}
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditProfile(p)}
+                              className="w-8 h-8 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center transition-colors cursor-pointer"
+                              title={language === 'TA' ? 'திருத்து' : 'Edit'}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBiodataCandidate(p)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-light text-white text-xs font-bold cursor-pointer shrink-0"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                              <span>{language === 'TA' ? 'பயோடேட்டா' : 'Biodata'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
           <>
 
         {/* 3. FILTER & SEARCH TOOLBAR */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-primary/15 shadow-sm space-y-3.5">
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             
             {/* Status Filter Tabs */}
-            <div className="flex items-center gap-1.5 p-1 bg-gray-100 rounded-xl overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-gray-100 rounded-xl">
               <button
                 type="button"
                 onClick={() => setStatusFilter('ALL')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
                   statusFilter === 'ALL'
                     ? 'bg-primary text-white shadow-xs'
                     : 'text-gray-700 hover:text-gray-900'
@@ -740,21 +921,21 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={() => setStatusFilter('PENDING')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                   statusFilter === 'PENDING'
                     ? 'bg-amber-600 text-white shadow-xs'
                     : 'text-gray-700 hover:text-amber-800'
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span>{language === 'TA' ? 'பரிசீலனைக்கு (Pending)' : 'Needs Review'}</span>
-                <span className="bg-white/20 px-1.5 py-0.2 rounded-full text-[10px]">{stats.pending}</span>
+                <span>{language === 'TA' ? 'பரிசீலனைக்கு' : 'Needs Review'}</span>
+                <span className="bg-white/20 px-2 py-0.5 rounded-full text-xs">{stats.pending}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setStatusFilter('APPROVED')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
                   statusFilter === 'APPROVED'
                     ? 'bg-emerald-700 text-white shadow-xs'
                     : 'text-gray-700 hover:text-emerald-800'
@@ -766,7 +947,7 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={() => setStatusFilter('REJECTED')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
                   statusFilter === 'REJECTED'
                     ? 'bg-rose-700 text-white shadow-xs'
                     : 'text-gray-700 hover:text-rose-800'
@@ -777,11 +958,11 @@ export default function AdminConsole() {
             </div>
 
             {/* Gender Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-gray-100 rounded-xl self-start md:self-auto">
+            <div className="flex flex-wrap items-center gap-1 p-1.5 bg-gray-100 rounded-xl">
               <button
                 type="button"
                 onClick={() => setGenderFilter('ALL')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
                   genderFilter === 'ALL' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-600'
                 }`}
               >
@@ -790,7 +971,7 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={() => setGenderFilter('MALE')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
                   genderFilter === 'MALE' ? 'bg-primary text-white shadow-xs' : 'text-gray-600'
                 }`}
               >
@@ -799,22 +980,31 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={() => setGenderFilter('FEMALE')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
                   genderFilter === 'FEMALE' ? 'bg-primary text-white shadow-xs' : 'text-gray-600'
                 }`}
               >
                 {language === 'TA' ? 'மணமகள்' : 'Brides'}
               </button>
+              <button
+                type="button"
+                onClick={() => setGenderFilter('TRANSGENDER')}
+                className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+                  genderFilter === 'TRANSGENDER' ? 'bg-primary text-white shadow-xs' : 'text-gray-600'
+                }`}
+              >
+                {language === 'TA' ? 'திருநங்கை/நம்பி' : 'Transgender'}
+              </button>
             </div>
 
             {/* 5 Dosham Group Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-gray-100 rounded-xl overflow-x-auto self-start md:self-auto">
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-gray-100 rounded-xl">
               {DOSHAM_GROUPS.map((d) => (
                 <button
                   key={d.key}
                   type="button"
                   onClick={() => setDoshamFilter(d.key)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
                     doshamFilter === d.key
                       ? 'bg-primary text-white shadow-xs'
                       : 'text-gray-600 hover:text-gray-900'
@@ -829,7 +1019,7 @@ export default function AdminConsole() {
 
           {/* Search Input */}
           <div className="relative">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
+            <Search className="w-4.5 h-4.5 text-gray-400 absolute left-3.5 top-3.5" />
             <input
               type="text"
               value={searchQuery}
@@ -839,7 +1029,7 @@ export default function AdminConsole() {
                   ? 'வரன் பெயர், எண், ஊர் அல்லது சமூகம் மூலம் தேடுக...'
                   : 'Search by candidate name, ID, city, or community...'
               }
-              className="w-full h-11 pl-10 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 text-xs sm:text-sm font-medium focus:border-primary focus:bg-white focus:outline-none transition-all"
+              className="w-full h-12 pl-10 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 text-sm sm:text-base font-medium focus:border-primary focus:bg-white focus:outline-none transition-all"
             />
             {searchQuery && (
               <button
@@ -891,10 +1081,10 @@ export default function AdminConsole() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-gray-500">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm font-bold text-gray-600">
+              <div className="flex flex-wrap items-center gap-2">
                 <span>
-                  {language === 'TA' ? 'காட்டப்படும் வரன்கள்' : 'Showing Profiles'}: <strong className="text-gray-800">{filteredProfiles.length}</strong>
+                  {language === 'TA' ? 'காட்டப்படும் வரன்கள்' : 'Showing Profiles'}: <strong className="text-gray-900">{filteredProfiles.length}</strong>
                 </span>
                 <span>•</span>
                 <span>
@@ -907,7 +1097,7 @@ export default function AdminConsole() {
                 <button
                   type="button"
                   onClick={toggleExpandAll}
-                  className="inline-flex items-center gap-1.5 text-xs text-primary font-bold hover:underline cursor-pointer bg-primary/5 hover:bg-primary/10 px-3 py-1 rounded-full border border-primary/20 transition-all"
+                  className="inline-flex items-center gap-1.5 text-sm text-primary font-bold hover:underline cursor-pointer bg-primary/5 hover:bg-primary/10 px-3.5 py-1.5 rounded-full border border-primary/20 transition-all"
                 >
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isAllExpanded ? 'rotate-180' : ''}`} />
                   <span>
@@ -956,33 +1146,35 @@ export default function AdminConsole() {
                       }`}
                       title={language === 'TA' ? 'விவரங்களைக் காண / மறைக்க கிளிக் செய்யவும்' : 'Click to view / hide profile details'}
                     >
-                      {/* Left: Avatar, ID, Name, Quick Highlights */}
+                      {/* Left: Avatar (collapsed only), ID, Name, Quick Highlights */}
                       <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
-                        {/* Avatar Thumbnail */}
-                        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden bg-gray-100 border border-primary/20 shrink-0 relative shadow-2xs">
-                          {cPhoto ? (
-                            <img src={cPhoto} alt={cName} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-gray-400">
-                              <User className="w-6 h-6" />
-                            </div>
-                          )}
-                        </div>
+                        {/* Avatar Thumbnail (only when collapsed; expanded view shows full photo below) */}
+                        {!isExpanded && (
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden bg-gray-100 border border-primary/20 shrink-0 relative shadow-2xs">
+                            {cPhoto ? (
+                              <img src={cPhoto} alt={cName} className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-gray-400">
+                                <User className="w-6 h-6" />
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-black text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
+                            <span className="font-mono text-xs sm:text-sm font-black text-primary bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/20">
                               {cDisplayId}
                             </span>
-                            <h3 className="text-base sm:text-lg font-black text-gray-900 font-serif truncate">
+                            <h3 className="text-lg sm:text-xl font-black text-gray-900 font-serif truncate">
                               {cName}
                             </h3>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
                                 isBride ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-blue-50 text-blue-700 border border-blue-200'
                               }`}
                             >
-                              {isBride ? (language === 'TA' ? 'மணமகள்' : 'Bride') : (language === 'TA' ? 'மணமகன்' : 'Groom')}
+                              {isBride ? (language === 'TA' ? 'மணமகள்' : 'Bride') : candidate.gender === 'TRANSGENDER' ? (language === 'TA' ? 'திருநங்கை/நம்பி' : 'Transgender') : (language === 'TA' ? 'மணமகன்' : 'Groom')}
                             </span>
 
                             {/* 5-Dosham Badge */}
@@ -990,7 +1182,7 @@ export default function AdminConsole() {
                               const dCat = getProfileDoshamCategory(candidate);
                               const grp = getDoshamBadgeInfo(dCat);
                               return (
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${grp.badgeBg} ${grp.badgeBorder} ${grp.badgeText}`}>
+                                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1 ${grp.badgeBg} ${grp.badgeBorder} ${grp.badgeText}`}>
                                   <span>{grp.icon}</span>
                                   <span>{language === 'TA' ? grp.shortTa : grp.shortEn}</span>
                                 </span>
@@ -998,170 +1190,226 @@ export default function AdminConsole() {
                             })()}
                           </div>
 
-                          {/* Quick Highlights Summary Line */}
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-gray-600 font-medium">
-                            {cAge && (
-                              <span className="text-gray-800 font-bold">
-                                {cAge} {language === 'TA' ? 'வயது' : 'Yrs'}
-                              </span>
-                            )}
-                            <span>•</span>
-                            <span className="text-gray-800 font-semibold truncate max-w-xs">
-                              {candidate.caste || (language === 'TA' ? 'அனைத்து தமிழ் சமூகம்' : 'All Tamil')}
-                              {candidate.koottam || candidate.kootam ? ` (${candidate.koottam || candidate.kootam})` : ''}
-                            </span>
-                            {(candidate.city || candidate.state) && (
-                              <>
+                          {/* Quick Highlights & Doc Badges (collapsed only so info never appears twice when expanded) */}
+                          {!isExpanded && (
+                            <>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700 font-medium">
+                                {cAge && (
+                                  <span className="text-gray-800 font-bold">
+                                    {cAge} {language === 'TA' ? 'வயது' : 'Yrs'}
+                                  </span>
+                                )}
                                 <span>•</span>
-                                <span className="text-gray-500 truncate flex items-center gap-1">
-                                  <MapPin className="w-3 h-3 text-primary/70 shrink-0" />
-                                  <span>{[candidate.city, candidate.state].filter(Boolean).join(', ')}</span>
+                                <span className="text-gray-800 font-semibold truncate max-w-xs">
+                                  {candidate.caste || (language === 'TA' ? 'அனைத்து தமிழ் சமூகம்' : 'All Tamil')}
+                                  {candidate.koottam || candidate.kootam ? ` (${candidate.koottam || candidate.kootam})` : ''}
                                 </span>
-                              </>
-                            )}
-                          </div>
+                                {(candidate.city || candidate.state) && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="text-gray-500 truncate flex items-center gap-1">
+                                      <MapPin className="w-3 h-3 text-primary/70 shrink-0" />
+                                      <span>{[candidate.city, candidate.state].filter(Boolean).join(', ')}</span>
+                                    </span>
+                                  </>
+                                )}
+                              </div>
 
-                          {/* Quick Document Badges (Click to preview directly!) */}
-                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                            {candidate.idProofUrl && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openDocPreview(
-                                    candidate.idProofUrl,
-                                    language === 'TA' ? 'அரசு அடையாள அட்டை (Govt ID Proof)' : 'Govt ID Proof',
-                                    candidate
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs transition-all cursor-pointer"
-                                title={language === 'TA' ? 'அரசு ID பார்வைக்கு கிளிக் செய்க' : 'Click to preview Govt ID Proof'}
-                              >
-                                <ShieldCheck className="w-3 h-3 text-blue-600 shrink-0" />
-                                <span>{language === 'TA' ? 'அரசு ID' : 'Govt ID'}</span>
-                              </button>
-                            )}
-                            {candidate.casteCertificateUrl && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openDocPreview(
-                                    candidate.casteCertificateUrl,
-                                    language === 'TA' ? 'சாதிச் சான்றிதழ் (Caste Certificate)' : 'Caste Certificate',
-                                    candidate
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs transition-all cursor-pointer"
-                                title={language === 'TA' ? 'சாதிச் சான்றிதழ் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Caste Certificate'}
-                              >
-                                <FileText className="w-3 h-3 text-purple-600 shrink-0" />
-                                <span>{language === 'TA' ? 'சாதிச் சான்று' : 'Caste Cert'}</span>
-                              </button>
-                            )}
-                            {(candidate.jathakamUrl || candidate.horoscopeUrl) && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openDocPreview(
-                                    candidate.jathakamUrl || candidate.horoscopeUrl,
-                                    language === 'TA' ? 'ஜாதக அசல் நகல் (Horoscope Document)' : 'Horoscope Document',
-                                    candidate
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs transition-all cursor-pointer"
-                                title={language === 'TA' ? 'ஜாதக நகல் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Horoscope Copy'}
-                              >
-                                <Sparkles className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                                <span>{language === 'TA' ? 'ஜாதகம்' : 'Horoscope'}</span>
-                              </button>
-                            )}
-                            {cPhoto && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openDocPreview(
-                                    cPhoto,
-                                    language === 'TA' ? 'சுயவிவரப் புகைப்படம் (Profile Photo)' : 'Profile Photo',
-                                    candidate
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition-all cursor-pointer"
-                                title={language === 'TA' ? 'சுயவிவர படம் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Profile Photo'}
-                              >
-                                <ImageIcon className="w-3 h-3 text-emerald-600 shrink-0" />
-                                <span>{language === 'TA' ? 'படம்' : 'Photo'}</span>
-                              </button>
-                            )}
-                          </div>
+                              {/* Quick Document Badges (Click to preview directly!) */}
+                              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                {candidate.idProofUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDocPreview(
+                                        candidate.idProofUrl,
+                                        language === 'TA' ? 'அரசு அடையாள அட்டை' : 'Govt ID Proof',
+                                        candidate
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs transition-all cursor-pointer"
+                                    title={language === 'TA' ? 'அரசு ID பார்வைக்கு கிளிக் செய்க' : 'Click to preview Govt ID Proof'}
+                                  >
+                                    <ShieldCheck className="w-3 h-3 text-blue-600 shrink-0" />
+                                    <span>{language === 'TA' ? 'அரசு ID' : 'Govt ID'}</span>
+                                  </button>
+                                )}
+                                {candidate.casteCertificateUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDocPreview(
+                                        candidate.casteCertificateUrl,
+                                        language === 'TA' ? 'சாதிச் சான்றிதழ்' : 'Caste Certificate',
+                                        candidate
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs transition-all cursor-pointer"
+                                    title={language === 'TA' ? 'சாதிச் சான்றிதழ் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Caste Certificate'}
+                                  >
+                                    <FileText className="w-3 h-3 text-purple-600 shrink-0" />
+                                    <span>{language === 'TA' ? 'சாதிச் சான்று' : 'Caste Cert'}</span>
+                                  </button>
+                                )}
+                                {(candidate.jathakamUrl || candidate.horoscopeUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDocPreview(
+                                        candidate.jathakamUrl || candidate.horoscopeUrl,
+                                        language === 'TA' ? 'ஜாதக அசல் நகல்' : 'Horoscope Document',
+                                        candidate
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs transition-all cursor-pointer"
+                                    title={language === 'TA' ? 'ஜாதக நகல் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Horoscope Copy'}
+                                  >
+                                    <Sparkles className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                                    <span>{language === 'TA' ? 'ஜாதகம்' : 'Horoscope'}</span>
+                                  </button>
+                                )}
+                                {cPhoto && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDocPreview(
+                                        cPhoto,
+                                        language === 'TA' ? 'சுயவிவரப் புகைப்படம்' : 'Profile Photo',
+                                        candidate
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition-all cursor-pointer"
+                                    title={language === 'TA' ? 'சுயவிவர படம் பார்வைக்கு கிளிக் செய்க' : 'Click to preview Profile Photo'}
+                                  >
+                                    <ImageIcon className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    <span>{language === 'TA' ? 'படம்' : 'Photo'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      {/* Right: Status Pill, Quick Actions, and Expand Toggle */}
+                      {/* Right: Unified Action Dropdown & Expand Toggle (Vivarangal) */}
                       <div
                         className="flex items-center justify-between md:justify-end gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {/* Status Badge */}
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                            isPending
-                              ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                              : isApproved
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                : 'bg-rose-100 text-rose-800 border border-rose-300'
-                          }`}
-                        >
-                          {isPending && <Clock className="w-3 h-3 text-amber-600 animate-pulse" />}
-                          {isApproved && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                          {isRejected && <XCircle className="w-3 h-3 text-rose-600" />}
-                          <span>
-                            {isPending
-                              ? (language === 'TA' ? 'நிலுவை (Pending)' : 'Pending')
-                              : isApproved
-                                ? (language === 'TA' ? 'ஒப்புதல் (Approved)' : 'Approved')
-                                : (language === 'TA' ? 'நிராகரிப்பு (Denied)' : 'Denied')}
-                          </span>
-                        </span>
-
-                        {/* Quick Action: Approve */}
-                        {!isApproved && (
+                        {/* Single Unified Action Button (Status + Approve / Deny / Delete) */}
+                        <div className="relative">
                           <button
                             type="button"
                             disabled={isUpdating}
-                            onClick={() => handleUpdateStatus(candidate, 'APPROVED')}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-full font-bold text-xs shadow-2xs transition-all cursor-pointer flex items-center gap-1 hover:scale-105"
-                            title="Approve Profile"
+                            onClick={() => setOpenActionCardId(openActionCardId === cKey ? null : cKey)}
+                            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-full border transition-all cursor-pointer shadow-2xs ${
+                              isPending
+                                ? 'bg-amber-100 hover:bg-amber-200/80 text-amber-900 border-amber-300'
+                                : isApproved
+                                  ? 'bg-emerald-100 hover:bg-emerald-200/80 text-emerald-900 border-emerald-300'
+                                  : 'bg-rose-100 hover:bg-rose-200/80 text-rose-900 border-rose-300'
+                            }`}
+                            title={language === 'TA' ? 'நடவடிக்கைகள் (Actions)' : 'Profile Actions'}
                           >
-                            <Check className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">{language === 'TA' ? 'ஒப்புதல்' : 'Approve'}</span>
+                            {isPending && <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse shrink-0" />}
+                            {isApproved && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                            {isRejected && <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
+                            <span>
+                              {isPending
+                                ? (language === 'TA' ? 'நிலுவை' : 'Pending')
+                                : isApproved
+                                  ? (language === 'TA' ? 'ஒப்புதல்' : 'Approved')
+                                  : (language === 'TA' ? 'நிராகரிப்பு' : 'Denied')}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                                openActionCardId === cKey ? 'rotate-180' : ''
+                              }`}
+                            />
                           </button>
-                        )}
 
-                        {/* Quick Action: Deny */}
-                        {!isRejected && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => {
-                              setCandidateToDeny(candidate);
-                              setDenyReason('Incomplete or unverified details');
-                            }}
-                            className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-full font-bold text-xs transition-all cursor-pointer flex items-center gap-1"
-                            title="Deny Profile"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">{language === 'TA' ? 'நிராகரி' : 'Deny'}</span>
-                          </button>
-                        )}
+                          {openActionCardId === cKey && (
+                            <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-primary/20 shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                              {!isApproved && (
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  onClick={() => {
+                                    setOpenActionCardId(null);
+                                    handleUpdateStatus(candidate, 'APPROVED');
+                                  }}
+                                  className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center gap-2 transition-colors cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>{language === 'TA' ? 'ஒப்புதல்' : 'Approve'}</span>
+                                </button>
+                              )}
 
-                        {/* Expand / Collapse Button */}
+                              {!isRejected && (
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  onClick={() => {
+                                    setOpenActionCardId(null);
+                                    setCandidateToDeny(candidate);
+                                    setDenyReason('Incomplete or unverified details');
+                                  }}
+                                  className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 flex items-center gap-2 transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                  <span>{language === 'TA' ? 'நிராகரி' : 'Deny'}</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionCardId(null);
+                                  handleEditProfile(candidate);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                <span>{language === 'TA' ? 'திருத்து' : 'Edit'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionCardId(null);
+                                  handleWhatsAppShare(candidate);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <Share2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>{language === 'TA' ? 'பகிர்' : 'Share'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => {
+                                  setOpenActionCardId(null);
+                                  setCandidateToDelete(candidate);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                <span>{language === 'TA' ? 'நீக்கு' : 'Delete'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Expand / Collapse Button (Vivarangal - Left Alone) */}
                         <button
                           type="button"
                           onClick={() => toggleProfileExpand(cKey)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-bold text-xs transition-all cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full font-bold text-xs sm:text-sm transition-all cursor-pointer ${
                             isExpanded
                               ? 'bg-primary text-white shadow-xs'
                               : 'bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20'
@@ -1173,17 +1421,6 @@ export default function AdminConsole() {
                               : (language === 'TA' ? 'விவரங்கள்' : 'View Info')}
                           </span>
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {/* Delete Button */}
-                        <button
-                          type="button"
-                          disabled={isUpdating}
-                          onClick={() => setCandidateToDelete(candidate)}
-                          className="bg-gray-100 hover:bg-rose-100 text-gray-500 hover:text-rose-600 p-1.5 rounded-full transition-all cursor-pointer"
-                          title="Permanently Delete Profile"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -1232,20 +1469,19 @@ export default function AdminConsole() {
                       </div>
 
                       {/* Info Columns */}
-                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 text-xs">
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 text-sm">
                         
                         {/* Column 1: Personal & Community */}
-                        <div className="space-y-1.5 bg-[#FFFDF9] p-3 rounded-xl border border-primary/10">
-                          <h4 className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
+                        <div className="space-y-1.5 bg-[#FFFDF9] p-3.5 rounded-xl border border-primary/10">
+                          <h4 className="text-xs font-black uppercase text-gray-500 tracking-wider">
                             {language === 'TA' ? 'அடிப்படை விவரங்கள்' : 'Personal & Caste'}
                           </h4>
-                          <p className="font-extrabold text-gray-900 text-sm font-serif">{cName}</p>
                           <p className="text-gray-700 font-semibold">
-                            {cAge ? `${cAge} வயது` : ''} {candidate.dob ? `(${candidate.dob.substring(0, 10)})` : ''}
+                            {cAge ? `${cAge} ${language === 'TA' ? 'வயது' : 'Yrs'}` : ''} {candidate.dob ? `(${candidate.dob.substring(0, 10)})` : ''}
                           </p>
                           <p className="text-gray-800 font-bold">
-                            {candidate.caste || 'அனைத்து தமிழ் சமூகம்'}
-                            {candidate.koottam || candidate.kootam ? ` • ${candidate.koottam || candidate.kootam}` : ''}
+                            {candidate.caste ? translateTerm(candidate.caste, language) : (language === 'TA' ? 'அனைத்து தமிழ் சமூகம்' : 'All Tamil Communities')}
+                            {candidate.koottam || candidate.kootam ? ` • ${formatKoottamLabel(candidate.koottam || candidate.kootam, language)}` : ''}
                           </p>
                           <p className="text-gray-600 flex items-center gap-1">
                             <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -1284,7 +1520,8 @@ export default function AdminConsole() {
                             const formatIncome = (val: any) => {
                               if (!val || val === 'Not mentioned' || val === 'nil' || val === 'none') return null;
                               const s = String(val).trim();
-                              return s.startsWith('₹') ? `${s}/மாதம்` : `₹${s}/மாதம்`;
+                              const unit = language === 'TA' ? '/மாதம்' : '/mo';
+                              return s.startsWith('₹') ? `${s}${unit}` : `₹${s}${unit}`;
                             };
                             const income = formatIncome(rawIncome);
 
@@ -1349,8 +1586,8 @@ export default function AdminConsole() {
                         </div>
 
                         {/* Column 3: Astrology & Contacts */}
-                        <div className="space-y-1.5 bg-[#FFFDF9] p-3 rounded-xl border border-primary/10">
-                          <h4 className="text-[11px] font-black uppercase text-gray-400 tracking-wider">
+                        <div className="space-y-1.5 bg-[#FFFDF9] p-3.5 rounded-xl border border-primary/10">
+                          <h4 className="text-xs font-black uppercase text-gray-500 tracking-wider">
                             {language === 'TA' ? 'ஜாதகம் & தொடர்பு' : 'Horoscope & Contact'}
                           </h4>
                           <p className="text-gray-800 flex items-center gap-1">
@@ -1358,9 +1595,6 @@ export default function AdminConsole() {
                             <span className="font-semibold">
                               {candidate.rasi || '-'} • {candidate.nakshatra || candidate.nakshatram || '-'}
                             </span>
-                          </p>
-                          <p className="text-gray-700">
-                            <span className="font-bold">{language === 'TA' ? 'தோஷம்:' : 'Dosham:'}</span> {candidate.dosham || (language === 'TA' ? 'இல்லை (None)' : 'None')}
                           </p>
                           <p className="text-gray-800 font-mono font-bold flex items-center gap-1">
                             <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1380,7 +1614,7 @@ export default function AdminConsole() {
                     {/* DEDICATED VERIFICATION DOCUMENTS SECTION */}
                     <div className="mx-4 sm:mx-6 mb-4 bg-white p-3.5 sm:p-4 rounded-2xl border-2 border-primary/20 shadow-2xs space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/10 pb-2.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <ShieldCheck className="w-4 h-4 text-emerald-600" />
                           <h4 className="text-xs sm:text-sm font-black uppercase text-primary tracking-wider font-serif">
                             {language === 'TA' ? 'சரிபார்க்கப்பட வேண்டிய ஆவணங்கள் & சான்றிதழ்கள்' : 'Uploaded Verification Documents'}
@@ -1621,73 +1855,33 @@ export default function AdminConsole() {
                       </div>
                     )}
 
-                    {/* ACTION TOOLBAR: APPROVE / DENY / RESET / VIEW / DELETE */}
+                    {/* ACTION TOOLBAR: VIEW FULL BIODATA, EDIT & SHARE */}
                     <div className="bg-[#FFFDF9] border-t border-gray-100 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                      
-                      {/* Left: View Full Biodata */}
                       <button
                         type="button"
                         onClick={() => setSelectedBiodataCandidate(candidate)}
-                        className="bg-primary hover:bg-primary-light text-white px-3.5 sm:px-4 py-2 rounded-full font-bold text-xs shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                        className="bg-primary hover:bg-primary-light text-white px-4 py-2 rounded-full font-bold text-xs sm:text-sm shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <Eye className="w-4 h-4 text-[#D4AF37]" />
                         <span>{language === 'TA' ? 'முழு பயோடேட்டா காண்க' : 'View Full Akshayam Biodata'}</span>
                       </button>
 
-                      {/* Right: Decision Controls */}
-                      <div className="flex items-center gap-2 flex-wrap">
-                        
-                        {/* APPROVE BUTTON */}
-                        {!isApproved && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => handleUpdateStatus(candidate, 'APPROVED')}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-full font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5 hover:scale-105"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{language === 'TA' ? 'ஒப்புதல் அளி (Approve)' : 'Approve Profile'}</span>
-                          </button>
-                        )}
-
-                        {/* DENY BUTTON */}
-                        {!isRejected && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => {
-                              setCandidateToDeny(candidate);
-                              setDenyReason('Incomplete or unverified details');
-                            }}
-                            className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-4 py-2 rounded-full font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>{language === 'TA' ? 'நிராகரி (Deny)' : 'Deny / Reject'}</span>
-                          </button>
-                        )}
-
-                        {/* RESET TO PENDING (If already approved or rejected) */}
-                        {!isPending && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => handleUpdateStatus(candidate, 'PENDING')}
-                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-full font-bold text-xs transition-all cursor-pointer"
-                            title="Reset back to Pending"
-                          >
-                            <span>{language === 'TA' ? 'நிலுவையில் வை' : 'Reset to Pending'}</span>
-                          </button>
-                        )}
-
-                        {/* PERMANENT DELETE BUTTON */}
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          disabled={isUpdating}
-                          onClick={() => setCandidateToDelete(candidate)}
-                          className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 p-2 rounded-full transition-all cursor-pointer"
-                          title="Permanently Delete Profile"
+                          onClick={() => handleWhatsAppShare(candidate)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                          <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>{language === 'TA' ? 'பகிர்' : 'Share'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEditProfile(candidate)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                          <span>{language === 'TA' ? 'திருத்து' : 'Edit'}</span>
                         </button>
                       </div>
                     </div>
@@ -1846,7 +2040,7 @@ export default function AdminConsole() {
               </button>
 
               {/* Quick Decision in Biodata View */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {selectedBiodataCandidate.status !== 'APPROVED' && (
                   <button
                     type="button"

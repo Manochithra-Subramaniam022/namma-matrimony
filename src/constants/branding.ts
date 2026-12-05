@@ -1,26 +1,26 @@
 export const BRANDING = {
   brandName: 'Namma Matrimony',
   brandNameTamil: 'நம்ம மேட்ரிமோனி',
-  tagline: '100% Free Community Matrimonial Service',
-  taglineTamil: 'மக்களுக்கு உதவும் 100% முற்றிலும் இலவச திருமண தகவல் மையம்',
-  subTagline: 'Helping families connect with trust, tradition, and zero charges',
-  subTaglineTamil: 'எந்தவித கட்டணமும் இன்றி சிறந்த வரன்களை இணைக்கும் சமூக சேவை',
+  tagline: 'Trusted Community Matrimonial Service',
+  taglineTamil: 'நம்பிக்கையான திருமண தகவல் மையம்',
+  subTagline: 'Helping families connect with trust, tradition, and respect',
+  subTaglineTamil: 'பாரம்பரியமும் நம்பிக்கையும் கொண்ட திருமண வரன் சேவை',
 
   service: {
-    planNameEn: '100% Free Community Service',
-    planNameTa: '100% முற்றிலும் இலவச சேவை',
-    cost: 'Free Forever / ₹0',
-    costTamil: 'எப்போதும் முற்றிலும் இலவசம்',
-    descriptionEn: 'Designed wholeheartedly as a non-profit community initiative to help every family find their ideal life partner with zero fees or subscription charges.',
-    descriptionTa: 'எந்தவித கட்டணமும் அல்லது மாதாந்திர கட்டணமும் இன்றி, அனைத்து தமிழ் சமூகத்தினருக்கும் உதவும் நோக்கில் தொடங்கப்பட்ட முழுமையான இலவச சேவை.',
+    planNameEn: 'Trusted Community Service',
+    planNameTa: 'நம்பிக்கையான சமூக சேவை',
+    cost: 'Verified Matches',
+    costTamil: 'சரிபார்க்கப்பட்ட வரன்கள்',
+    descriptionEn: 'Dedicated to helping families find their ideal life partner with transparency and authenticity.',
+    descriptionTa: 'அனைத்து சமூகத்தினரும் தங்கள் குடும்பத்திற்கு ஏற்ற சிறந்த வாழ்க்கைத் துணையை கண்டறிய உதவும் நம்பகமான சேவை.',
   },
 
   features: [
     {
-      titleEn: '100% Free for Everyone',
-      titleTa: 'அனைவருக்கும் 100% இலவசம்',
-      descEn: 'Zero registration fee, zero contact viewing charges, zero hidden costs.',
-      descTa: 'பதிவு கட்டணம், வரன் பார்க்கும் கட்டணம் எதுவுமே இல்லை - எப்போதும் இலவசம்.',
+      titleEn: 'Direct Family Connect',
+      titleTa: 'நேரடி குடும்ப தொடர்பு',
+      descEn: 'Connect directly with prospective brides and grooms without middlemen.',
+      descTa: 'தரகர்கள் இன்றி நேரடியாக குடும்பங்களுடன் தொடர்பு கொள்ளும் வசதி.',
     },
     {
       titleEn: '100% Verified Profiles',

@@ -102,7 +102,7 @@ export function translateNakshatra(value: string | null | undefined, language: '
 // 5 ASTROLOGICAL DOSHAM DATA GROUPING SYSTEM
 // ==========================================
 
-export type DoshamGroupKey = 'ALL' | 'SUTHAM' | 'RAGU_KETHU' | 'SEVVAI' | 'SEVVAI_RAGU_KETHU' | 'OTHER';
+export type DoshamGroupKey = 'ALL' | 'SUTHAM' | 'RAGU_KETHU' | 'SEVVAI' | 'SEVVAI_RAGU_KETHU' | 'NAGA' | 'OTHER';
 
 export interface DoshamGroupDefinition {
   key: DoshamGroupKey;
@@ -176,7 +176,7 @@ export const DOSHAM_GROUPS: DoshamGroupDefinition[] = [
     labelTa: 'செவ்வாய் & ராகு-கேது இரண்டும்',
     labelEn: 'Sevvai & Rahu-Ketu Both',
     shortTa: 'செவ்வாய் & ராகு-கேது',
-    shortEn: 'Both',
+    shortEn: 'Sevvai & Rahu-Ketu',
     icon: '⚡',
     badgeBg: 'bg-amber-50',
     badgeBorder: 'border-amber-300',
@@ -185,21 +185,34 @@ export const DOSHAM_GROUPS: DoshamGroupDefinition[] = [
     descriptionEn: 'Horoscope having both Sevvai and Rahu-Ketu',
   },
   {
+    key: 'NAGA',
+    labelTa: 'நாக தோஷம்',
+    labelEn: 'Naga Dosham',
+    shortTa: 'நாக தோஷம்',
+    shortEn: 'Naga Dosham',
+    icon: '🐍',
+    badgeBg: 'bg-teal-50',
+    badgeBorder: 'border-teal-300',
+    badgeText: 'text-teal-800',
+    descriptionTa: 'நாக தோஷம் கொண்ட ஜாதகம்',
+    descriptionEn: 'Horoscope with Naga dosham',
+  },
+  {
     key: 'OTHER',
-    labelTa: 'நாக / களத்திர / இதர தோஷங்கள்',
-    labelEn: 'Naga & Other Doshams',
+    labelTa: 'இதர தோஷங்கள்',
+    labelEn: 'Other Doshams',
     shortTa: 'இதர தோஷங்கள்',
-    shortEn: 'Other',
+    shortEn: 'Other Doshams',
     icon: '🔮',
     badgeBg: 'bg-indigo-50',
     badgeBorder: 'border-indigo-300',
     badgeText: 'text-indigo-800',
-    descriptionTa: 'நாக தோஷம், களத்திர தோஷம் போன்ற பரிகார தோஷங்கள்',
-    descriptionEn: 'Special / parigara doshams such as Naga dosham',
+    descriptionTa: 'களத்திர தோஷம் போன்ற இதர பரிகார தோஷங்கள்',
+    descriptionEn: 'Other special / parigara doshams',
   },
 ];
 
-export function getProfileDoshamCategory(profile: any): 'SUTHAM' | 'RAGU_KETHU' | 'SEVVAI' | 'SEVVAI_RAGU_KETHU' | 'OTHER' {
+export function getProfileDoshamCategory(profile: any): 'SUTHAM' | 'RAGU_KETHU' | 'SEVVAI' | 'SEVVAI_RAGU_KETHU' | 'NAGA' | 'OTHER' {
   if (!profile) return 'SUTHAM';
   const d = String(profile?.dosham || profile?.jathagamData?.dosham || '').toUpperCase();
   const ds = Array.isArray(profile?.doshams)
@@ -214,7 +227,8 @@ export function getProfileDoshamCategory(profile: any): 'SUTHAM' | 'RAGU_KETHU' 
   if (hasBoth || (hasSevvai && hasRagu)) return 'SEVVAI_RAGU_KETHU';
   if (hasRagu) return 'RAGU_KETHU';
   if (hasSevvai) return 'SEVVAI';
-  if (hasNaga || (d && d !== 'NONE' && !d.includes('NONE') && !d.includes('சுத்தம்') && !d.includes('இல்லை'))) return 'OTHER';
+  if (hasNaga) return 'NAGA';
+  if (d && d !== 'NONE' && !d.includes('NONE') && !d.includes('சுத்தம்') && !d.includes('இல்லை')) return 'OTHER';
   return 'SUTHAM';
 }
 

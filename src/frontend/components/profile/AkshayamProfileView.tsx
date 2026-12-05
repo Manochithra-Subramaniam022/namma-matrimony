@@ -137,7 +137,7 @@ export default function AkshayamProfileView({
   // Derived Values
   const displayId = profile?.registrationId || profile?.displayId || profile?.refId || 'NM-0001';
   const fullName = profile?.fullName || profile?.name || 'பெயர் குறிப்பிடப்படவில்லை';
-  const gender = profile?.gender === 'FEMALE' ? 'மணமகள் (Bride)' : 'மணமகன் (Groom)';
+  const gender = profile?.gender === 'FEMALE' ? 'மணமகள் (Bride)' : profile?.gender === 'TRANSGENDER' ? 'திருநங்கை / திருநம்பி (Transgender)' : 'மணமகன் (Groom)';
 
   // Calculate Age
   const calculateAge = (dobString?: string) => {
@@ -1191,7 +1191,8 @@ export default function AkshayamProfileView({
                         if (s === 'SEVVAI') return language === 'TA' ? '🔴 செவ்வாய் தோஷம்' : 'Sevvai Dosham';
                         if (s === 'RAHU_KETHU' || s === 'RAGU_KETHU') return language === 'TA' ? '🪐 ராகு - கேது தோஷம்' : 'Rahu - Ketu Dosham';
                         if (s === 'SEVVAI_RAHU_KETHU') return language === 'TA' ? '⚡ செவ்வாய் & ராகு-கேது' : 'Sevvai & Rahu-Ketu';
-                        if (s === 'NAGA') return language === 'TA' ? '🔮 நாக தோஷம்' : 'Naga Dosham';
+                        if (s === 'NAGA') return language === 'TA' ? '🐍 நாக தோஷம்' : 'Naga Dosham';
+                        if (s === 'OTHER') return language === 'TA' ? '🔮 இதர தோஷங்கள்' : 'Other Doshams';
                         return d;
                       }).join(', ');
                     })()}
@@ -1700,7 +1701,9 @@ export default function AkshayamProfileView({
                           ? (language === 'TA' ? 'சொந்த தொழில் மட்டும்' : 'Business Only')
                           : careerTypePreference === 'BOTH'
                             ? (language === 'TA' ? 'வேலை அல்லது தொழில்' : 'Job or Business')
-                            : ''}
+                            : careerTypePreference === 'NO_PREFERENCE'
+                              ? (language === 'TA' ? 'தொழில் மற்றும் வேலை எதிர்பார்ப்பு இல்லை' : 'No Career Preference')
+                              : ''}
                     </span>
                     {preferredSectorsList.length > 0 && (
                       <p className="text-[11px] text-primary font-medium mt-1">

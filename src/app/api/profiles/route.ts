@@ -243,16 +243,32 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 4. Raasi
+    // 4. Raasi (supports comma-separated multi-choice)
     if (rasi && rasi !== 'Any' && rasi.trim()) {
-      const rLower = rasi.toLowerCase();
-      filtered = filtered.filter((p) => (p.rasi || '').toLowerCase().includes(rLower));
+      const selectedRasis = rasi
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      if (selectedRasis.length > 0) {
+        filtered = filtered.filter((p) => {
+          const pRasi = (p.rasi || '').toLowerCase();
+          return selectedRasis.some((r) => pRasi.includes(r));
+        });
+      }
     }
 
-    // 5. Nakshatram
+    // 5. Nakshatram (supports comma-separated multi-choice)
     if (nakshatra && nakshatra !== 'Any' && nakshatra.trim()) {
-      const nLower = nakshatra.toLowerCase();
-      filtered = filtered.filter((p) => (p.nakshatra || '').toLowerCase().includes(nLower));
+      const selectedStars = nakshatra
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      if (selectedStars.length > 0) {
+        filtered = filtered.filter((p) => {
+          const pStar = (p.nakshatra || '').toLowerCase();
+          return selectedStars.some((star) => pStar.includes(star));
+        });
+      }
     }
 
     // 6. Dosham (5 Distinct Astrological Groups: Sutham, Ragu-Kethu, Sevvai, Both, Naga/Other)

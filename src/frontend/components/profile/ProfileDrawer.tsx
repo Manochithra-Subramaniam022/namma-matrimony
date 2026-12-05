@@ -30,6 +30,13 @@ import {
   Bell,
   ChevronRight,
   Lock,
+  LogIn,
+  UserPlus,
+  LogOut,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  UserCheck,
 } from 'lucide-react';
 import Link from 'next/link';
 import NotificationDrawer from '@/frontend/components/notifications/NotificationDrawer';
@@ -53,10 +60,60 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const [isSearchingPhone, setIsSearchingPhone] = useState(false);
   const [searchError, setSearchError] = useState('');
 
+  // Thanivivaram Authentication State
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [thanivivaramUser, setThanivivaramUser] = useState<{ username: string; mobile: string } | null>(null);
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'SIGNUP'>('LOGIN');
+
+  // Login form state
+  const [authIdentifier, setAuthIdentifier] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+
+  // Signup form state
+  const [signupMobile, setSignupMobile] = useState('');
+  const [signupUsername, setSignupUsername] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSuccessMsg, setAuthSuccessMsg] = useState('');
+
   // Delete candidate confirmation state
   const [candidateToDelete, setCandidateToDelete] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteSuccessMsg, setDeleteSuccessMsg] = useState('');
+
+  // Custom Username edit state
+  const [isEditingUsername, setIsEditingUsername] = useState(false);
+  const [customUsernameInput, setCustomUsernameInput] = useState('');
+  const [isSavingUsername, setIsSavingUsername] = useState(false);
+
+  const handleSaveCustomUsername = async () => {
+    const trimmed = customUsernameInput.trim();
+    if (!trimmed || trimmed.length < 2) return;
+    setIsSavingUsername(true);
+    try {
+      await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_username',
+          mobile: userMobile,
+          username: trimmed,
+        }),
+      });
+      localStorage.setItem('namma_thanivivaram_username', trimmed);
+      localStorage.setItem('namma_user_name', trimmed);
+      setThanivivaramUser((prev) => prev ? { ...prev, username: trimmed } : { username: trimmed, mobile: userMobile });
+      setIsEditingUsername(false);
+      try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
+    } catch { } finally {
+      setIsSavingUsername(false);
+    }
+  };
 
   // Data Requests & Notification state
   const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
@@ -71,7 +128,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
       if (data.success && typeof data.unreadCount === 'number') {
         setUnreadRequestsCount(data.unreadCount);
       }
-    } catch {}
+    } catch { }
   }, [userMobile]);
 
   // Lock body scroll when drawer is open
@@ -107,69 +164,221 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, candidateToDelete, showPhoneModal, activeViewCandidate, onClose]);
 
-  // Fetch or reload profiles
+  // Fetch or reload profiles strictly for the authenticated Thanivivaram session
   const loadProfiles = useCallback(async () => {
     setIsLoading(true);
     try {
-      const storedMobile =
-        localStorage.getItem('namma_user_mobile') ||
-        (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mobile') : null);
+      const isActive = typeof window !== 'undefined' && localStorage.getItem('namma_thanivivaram_active') === 'true';
+      const storedMobile = typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '';
+      let storedUsername = typeof window !== 'undefined' ? localStorage.getItem('namma_thanivivaram_username') || storedMobile : '';
+      if (storedUsername.toLowerCase().startsWith('nm-') || storedUsername.startsWith('ACC-')) {
+        const alt = typeof window !== 'undefined' ? localStorage.getItem('namma_user_name') : null;
+        storedUsername = (alt && !alt.toLowerCase().startsWith('nm-')) ? alt : (storedMobile || 'பயனர்');
+      }
 
-      let localList: any[] = [];
+      if (!isActive || !storedMobile) {
+        setIsLoggedIn(false);
+        setUserMobile('');
+        setThanivivaramUser(null);
+        setRegistrations([]);
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoggedIn(true);
+      setUserMobile(storedMobile);
+      setThanivivaramUser({ username: storedUsername, mobile: storedMobile });
+      checkUnreadRequests(storedMobile);
+
+      try {
+        const res = await fetch(`/api/register?mobile=${encodeURIComponent(storedMobile)}`);
+        const data = await res.json();
+        if (data.success && Array.isArray(data.profiles)) {
+          setRegistrations(data.profiles);
+          localStorage.setItem('namma_registrations', JSON.stringify(data.profiles));
+          setIsLoading(false);
+          return;
+        }
+      } catch (apiErr) {
+        console.warn('API register fetch fallback', apiErr);
+      }
+
       try {
         const listStr = localStorage.getItem('namma_registrations');
         if (listStr) {
-          localList = JSON.parse(listStr);
-        }
-      } catch (e) {
-        console.warn('Failed to parse namma_registrations', e);
-      }
-
-      if (localList.length === 0) {
-        const singleProf =
-          localStorage.getItem('namma_matrimony_profile') ||
-          localStorage.getItem('namma_registration_complete');
-        if (singleProf) {
-          try {
-            const parsed = JSON.parse(singleProf);
-            localList = [parsed];
-          } catch (e) {}
-        }
-      }
-
-      const effectiveMobile =
-        storedMobile ||
-        localList[0]?.whatsappNumber ||
-        localList[0]?.mobileNumber ||
-        localList[0]?.userContact?.mobile ||
-        '';
-
-      if (effectiveMobile) {
-        setUserMobile(effectiveMobile);
-        localStorage.setItem('namma_user_mobile', effectiveMobile);
-        checkUnreadRequests(effectiveMobile);
-
-        try {
-          const res = await fetch(`/api/register?mobile=${encodeURIComponent(effectiveMobile)}`);
-          const data = await res.json();
-          if (data.success && Array.isArray(data.profiles) && data.profiles.length > 0) {
-            setRegistrations(data.profiles);
-            localStorage.setItem('namma_registrations', JSON.stringify(data.profiles));
-            setIsLoading(false);
-            return;
+          const parsed = JSON.parse(listStr);
+          if (Array.isArray(parsed)) {
+            setRegistrations(parsed);
           }
-        } catch (apiErr) {
-          console.warn('Failed to fetch profiles from API, using local storage fallback', apiErr);
         }
-      }
-
-      setRegistrations(localList);
+      } catch { }
     } catch (err) {
       console.error('ProfileDrawer load error:', err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [checkUnreadRequests]);
+
+  // Auth: Log In to Thanivivaram
+  const handleAuthLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+
+    const idVal = authIdentifier.trim();
+    const passVal = authPassword.trim();
+
+    if (!idVal || !passVal) {
+      setAuthError(
+        language === 'TA'
+          ? 'மொபைல் எண் / பயனர் பெயர் மற்றும் கடவுச்சொல் கட்டாயம் தேவை'
+          : 'Mobile number or username and password are required'
+      );
+      return;
+    }
+
+    setIsSubmittingAuth(true);
+    try {
+      const res = await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          identifier: idVal,
+          password: passVal,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success && data.user) {
+        localStorage.setItem('namma_thanivivaram_active', 'true');
+        localStorage.setItem('namma_user_mobile', data.user.mobile);
+        localStorage.setItem('namma_thanivivaram_username', data.user.username);
+        if (Array.isArray(data.profiles)) {
+          localStorage.setItem('namma_registrations', JSON.stringify(data.profiles));
+          setRegistrations(data.profiles);
+        } else {
+          setRegistrations([]);
+        }
+
+        setIsLoggedIn(true);
+        setUserMobile(data.user.mobile);
+        setThanivivaramUser({ username: data.user.username, mobile: data.user.mobile });
+        setAuthSuccessMsg(language === 'TA' ? 'வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்!' : 'Logged in successfully!');
+        setAuthIdentifier('');
+        setAuthPassword('');
+        checkUnreadRequests(data.user.mobile);
+        try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
+      } else {
+        setAuthError(data.error || (language === 'TA' ? 'உள்நுழைவதில் பிழை ஏற்பட்டது' : 'Login failed'));
+      }
+    } catch (err: any) {
+      setAuthError(err.message || 'Network error');
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  // Auth: Sign Up new Thanivivaram
+  const handleAuthSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+
+    const cleanMobile = signupMobile.replace(/\D/g, '').slice(-10);
+    if (cleanMobile.length !== 10 || !/^[6-9]/.test(cleanMobile)) {
+      setAuthError(
+        language === 'TA'
+          ? 'சரியான 10 இலக்க மொபைல் எண் தேவை (6-9 இல் தொடங்க வேண்டும்)'
+          : 'Valid 10-digit mobile number starting with 6-9 required'
+      );
+      return;
+    }
+
+    const uName = signupUsername.trim();
+    if (!uName || uName.length < 3) {
+      setAuthError(
+        language === 'TA'
+          ? 'பயனர் பெயர் குறைந்தது 3 எழுத்துக்கள் இருக்க வேண்டும்'
+          : 'Username must be at least 3 characters'
+      );
+      return;
+    }
+
+    const pass = signupPassword.trim();
+    if (!pass || pass.length < 4) {
+      setAuthError(
+        language === 'TA'
+          ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் இருக்க வேண்டும்'
+          : 'Password must be at least 4 characters'
+      );
+      return;
+    }
+
+    if (pass !== signupConfirmPassword.trim()) {
+      setAuthError(
+        language === 'TA' ? 'கடவுச்சொல் உறுதிப்படுத்தல் பொருந்தவில்லை' : 'Passwords do not match'
+      );
+      return;
+    }
+
+    setIsSubmittingAuth(true);
+    try {
+      const res = await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'signup',
+          mobile: cleanMobile,
+          username: uName,
+          password: pass,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success && data.user) {
+        localStorage.setItem('namma_thanivivaram_active', 'true');
+        localStorage.setItem('namma_user_mobile', data.user.mobile);
+        localStorage.setItem('namma_thanivivaram_username', data.user.username);
+        localStorage.setItem('namma_registrations', '[]');
+
+        setIsLoggedIn(true);
+        setUserMobile(data.user.mobile);
+        setThanivivaramUser({ username: data.user.username, mobile: data.user.mobile });
+        setRegistrations([]);
+        setAuthSuccessMsg(language === 'TA' ? 'தனிவிவர கணக்கு உருவாக்கப்பட்டது!' : 'Account created successfully!');
+        setSignupMobile('');
+        setSignupUsername('');
+        setSignupPassword('');
+        setSignupConfirmPassword('');
+        try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
+      } else {
+        setAuthError(data.error || (language === 'TA' ? 'பதிவு செய்வதில் பிழை ஏற்பட்டது' : 'Signup failed'));
+      }
+    } catch (err: any) {
+      setAuthError(err.message || 'Network error');
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  // Auth: Log Out
+  const handleLogout = () => {
+    if (confirm(language === 'TA' ? 'தனிவிவர கணக்கிலிருந்து வெளியேற விரும்புகிறீர்களா?' : 'Do you want to log out of your Thanivivaram account?')) {
+      localStorage.removeItem('namma_thanivivaram_active');
+      localStorage.removeItem('namma_thanivivaram_username');
+      localStorage.removeItem('namma_user_mobile');
+      localStorage.removeItem('namma_registrations');
+      setIsLoggedIn(false);
+      setUserMobile('');
+      setThanivivaramUser(null);
+      setRegistrations([]);
+      setAuthMode('LOGIN');
+      setAuthError('');
+      setAuthSuccessMsg('');
+      try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
+    }
+  };
 
   // Trigger load when drawer opens
   useEffect(() => {
@@ -249,7 +458,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
           if (parsed.displayId === targetDisplayId || parsed.id === targetId) {
             localStorage.removeItem('namma_matrimony_draft');
           }
-        } catch {}
+        } catch { }
       }
 
       if (
@@ -313,7 +522,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const handleCardWhatsAppShare = (c: any) => {
     const dispId = c.displayId || c.registrationId || c.refId || 'NM-0001';
     const cName = c.fullName || c.name || 'வரன்';
-    const cGender = c.gender === 'FEMALE' ? 'மணமகள்' : 'மணமகன்';
+    const cGender = c.gender === 'FEMALE' ? 'மணமகள்' : c.gender === 'TRANSGENDER' ? 'திருநங்கை / திருநம்பி' : 'மணமகன்';
     const cAge = calculateAge(c.dob) || c.age;
     const cHeight = formatHeight(c.heightCm || c.height);
 
@@ -344,9 +553,8 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     <>
       {/* 1. Backdrop Overlay */}
       <div
-        className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ${
-          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
+        className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          }`}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -356,25 +564,39 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         role="dialog"
         aria-modal="true"
         aria-label="My Profile Drawer"
-        className={`fixed inset-y-0 right-0 z-50 w-full sm:max-w-xl md:max-w-2xl bg-[#FFFDF9] shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
+        className={`fixed inset-y-0 right-0 z-50 w-full sm:max-w-xl md:max-w-2xl bg-[#FFFDF9] shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
       >
         {/* TOP HEADER BAR */}
         <div className="bg-gradient-to-r from-primary via-[#580016] to-primary text-white px-4 sm:px-6 py-3.5 border-b-2 border-[#D4AF37]/50 flex items-center justify-between shrink-0 shadow-md">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center shrink-0">
-              <User className="w-4 h-4 text-[#D4AF37]" />
+            <div className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isLoggedIn ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300' : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+              }`}>
+              {isLoggedIn ? <UserCheck className="w-4 h-4 text-emerald-300" /> : <Lock className="w-4 h-4 text-amber-300" />}
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-serif font-black tracking-wide text-white truncate">
-                {language === 'TA' ? 'எனது சுயவிவரக் கணக்கு' : 'My Profile Dashboard'}
+                {isLoggedIn
+                  ? (thanivivaramUser?.username ? `${thanivivaramUser.username} (${language === 'TA' ? 'தனிவிவரம்' : 'Thanivivaram'})` : (language === 'TA' ? 'எனது தனிவிவரம்' : 'My Thanivivaram'))
+                  : (language === 'TA' ? 'தனிவிவரம் (Thanivivaram)' : 'Thanivivaram Account')
+                }
               </h2>
-              <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-[#F3E5AB]">
-                <ShieldCheck className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                <span className="truncate">
-                  {language === 'TA' ? 'உறுதிசெய்யப்பட்ட கணக்கு' : 'Verified Account'}
-                </span>
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-xs">
+                {isLoggedIn ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                    <span className="text-emerald-200 font-bold truncate">
+                      {language === 'TA' ? 'உள்நுழைந்துள்ளீர்கள் (Logged In Active)' : 'Logged In (Active Session)'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                    <span className="text-amber-200 font-bold truncate">
+                      {language === 'TA' ? 'உள்நுழையவில்லை (Not Logged In)' : 'Not Logged In'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -434,8 +656,264 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               />
             </div>
           </div>
+        ) : !isLoggedIn ? (
+          /* THANIVIVARAM LOGIN & SIGNUP VIEW (Must log in before creating or viewing varans) */
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FFFDF9] flex flex-col justify-center animate-in fade-in duration-200">
+            <div className="max-w-sm mx-auto w-full space-y-4">
+
+              {/* Header Icon & Title */}
+              <div className="text-center space-y-1">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border-2 border-amber-300 flex items-center justify-center mx-auto text-amber-700 shadow-xs">
+                  <Lock className="w-6 h-6 text-amber-700" />
+                </div>
+                <h3 className="text-lg font-serif font-black text-primary">
+                  {language === 'TA' ? 'தனிவிவரத்தில் உள்நுழையவும்' : 'Log In to Thanivivaram'}
+                </h3>
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {language === 'TA'
+                    ? 'வரன்களைப் பார்வையிட, நிர்வகிக்க மற்றும் புதிய வரன் பதிவு செய்ய உங்கள் தனிவிவரத்தில் உள்நுழையவும் அல்லது புதிய கணக்கு தொடங்கவும்.'
+                    : 'Log in or sign up to your Thanivivaram account to view real verified profiles and register candidates.'}
+                </p>
+              </div>
+
+              {/* Status Alert Banner: Explicit Not Logged In Indicator */}
+              <div className="bg-amber-50 border-2 border-amber-300/90 rounded-2xl p-3 text-xs text-amber-950 flex items-start gap-2.5 shadow-2xs">
+                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="font-extrabold text-amber-950 text-xs flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>{language === 'TA' ? 'தற்போது உள்நுழையவில்லை (Not Logged In)' : 'Currently Not Logged In'}</span>
+                  </div>
+                  <div className="text-[11px] text-amber-800 font-medium leading-relaxed">
+                    {language === 'TA'
+                      ? 'தனிவிவரத்தில் உள்நுழைந்த பிறகே உங்கள் வரன்கள் மற்றும் கோரிக்கைகள் பாதுகாக்கப்பட்டு நிர்வகிக்கப்படும்.'
+                      : 'Profiles, biodatas, and data requests will be securely managed under your Thanivivaram account.'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Login / Signup Tabs */}
+              <div className="flex rounded-xl bg-primary/5 p-1 border border-primary/15">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('LOGIN');
+                    setAuthError('');
+                    setAuthSuccessMsg('');
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${authMode === 'LOGIN'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                >
+                  {language === 'TA' ? 'உள்நுழைவு (Log In)' : 'Log In'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('SIGNUP');
+                    setAuthError('');
+                    setAuthSuccessMsg('');
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${authMode === 'SIGNUP'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                >
+                  {language === 'TA' ? 'புதிய பதிவு (Sign Up)' : 'Sign Up'}
+                </button>
+              </div>
+
+              {/* Error Alert */}
+              {authError && (
+                <div className="bg-rose-50 border border-rose-300 text-rose-800 p-2.5 rounded-xl text-xs font-bold flex items-start gap-2 animate-in fade-in">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              {/* Success Alert */}
+              {authSuccessMsg && (
+                <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 p-2.5 rounded-xl text-xs font-bold flex items-start gap-2 animate-in fade-in">
+                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{authSuccessMsg}</span>
+                </div>
+              )}
+
+              {/* Form Body */}
+              {authMode === 'LOGIN' ? (
+                <form onSubmit={handleAuthLogin} className="space-y-3.5 bg-white p-4 rounded-2xl border border-primary/15 shadow-xs">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'மொபைல் எண் அல்லது பயனர் பெயர்' : 'Mobile Number or Username'}
+                    </label>
+                    <input
+                      type="text"
+                      value={authIdentifier}
+                      onChange={(e) => setAuthIdentifier(e.target.value)}
+                      placeholder={language === 'TA' ? '9876543210 அல்லது ramesh' : '9876543210 or username'}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'கடவுச்சொல்' : 'Password'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showLoginPassword ? 'text' : 'password'}
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPassword(!showLoginPassword)}
+                        className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      >
+                        {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmittingAuth}
+                    className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-light text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>{isSubmittingAuth ? (language === 'TA' ? 'உள்நுழைகிறது...' : 'Logging in...') : (language === 'TA' ? 'உள்நுழைக' : 'Log In')}</span>
+                  </button>
+
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('SIGNUP');
+                        setAuthError('');
+                        setAuthSuccessMsg('');
+                      }}
+                      className="text-xs text-primary font-bold hover:underline cursor-pointer"
+                    >
+                      {language === 'TA' ? 'புதிய கணக்கு தொடங்க வேண்டுமா? பதிவு செய்க →' : "Don't have an account? Sign Up →"}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleAuthSignup} className="space-y-3 bg-white p-4 rounded-2xl border border-primary/15 shadow-xs">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'முதன்மை மொபைல் எண்' : 'Primary Mobile Number'}
+                    </label>
+                    <div className="flex">
+                      <span className="inline-flex items-center px-2.5 rounded-l-xl border border-r-0 border-gray-300 bg-gray-100 text-gray-800 font-bold text-xs">
+                        +91
+                      </span>
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        value={signupMobile}
+                        onChange={(e) => setSignupMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="9876543210"
+                        className="w-full h-10 px-3 rounded-r-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-bold font-mono text-xs sm:text-sm tracking-wide focus:border-primary focus:bg-white focus:outline-none transition-all"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'பயனர் பெயர் (Username)' : 'Username'}
+                    </label>
+                    <input
+                      type="text"
+                      value={signupUsername}
+                      onChange={(e) => setSignupUsername(e.target.value)}
+                      placeholder={language === 'TA' ? 'குறைந்தது 3 எழுத்துக்கள்' : 'e.g. suresh_kumar'}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'கடவுச்சொல்' : 'Password'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showSignupPassword ? 'text' : 'password'}
+                        value={signupPassword}
+                        onChange={(e) => setSignupPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPassword(!showSignupPassword)}
+                        className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      >
+                        {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'கடவுச்சொல் உறுதி செய்க' : 'Confirm Password'}
+                    </label>
+                    <input
+                      type={showSignupPassword ? 'text' : 'password'}
+                      value={signupConfirmPassword}
+                      onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                      required
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmittingAuth}
+                    className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-light text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-1"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>{isSubmittingAuth ? (language === 'TA' ? 'பதிவாகிறது...' : 'Creating...') : (language === 'TA' ? 'தனிவிவர கணக்கு தொடங்கு' : 'Create Account')}</span>
+                  </button>
+
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('LOGIN');
+                        setAuthError('');
+                        setAuthSuccessMsg('');
+                      }}
+                      className="text-xs text-primary font-bold hover:underline cursor-pointer"
+                    >
+                      {language === 'TA' ? 'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழைக →' : 'Already have an account? Log In →'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Requirement Alert */}
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 font-medium flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  {language === 'TA'
+                    ? 'வரன் பதிவு செய்ய தனிவிவர உள்நுழைவு கட்டாயம் தேவை.'
+                    : 'Thanivivaram login is required to register and manage candidate varans.'}
+                </span>
+              </div>
+            </div>
+          </div>
         ) : (
-          /* CANDIDATE DASHBOARD LIST INSIDE DRAWER */
+          /* CANDIDATE DASHBOARD LIST INSIDE DRAWER (When User is Logged In) */
           <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
             {/* SUCCESS BANNER */}
             {deleteSuccessMsg && (
@@ -448,41 +926,86 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
             {/* USER MOBILE & ACCOUNT CARD */}
             <div className="bg-gradient-to-br from-[#FAF6F0] via-white to-[#FAF6F0] border border-primary/15 rounded-2xl p-3.5 sm:p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-                    <Phone className="w-4 h-4 text-primary" />
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
+                    <UserCheck className="w-4 h-4 text-emerald-700" />
                   </div>
                   <div>
-                    <div className="text-[10px] sm:text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                      {language === 'TA' ? 'பதிவு செய்யப்பட்ட எண்' : 'Registered Mobile'}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {isEditingUsername ? (
+                        <div className="flex items-center gap-1.5 my-0.5">
+                          <input
+                            type="text"
+                            value={customUsernameInput}
+                            onChange={(e) => setCustomUsernameInput(e.target.value)}
+                            placeholder={language === 'TA' ? 'உங்கள் பெயர்' : 'Enter username'}
+                            className="h-7 px-2 rounded-lg border-2 border-primary text-xs font-bold bg-white text-gray-900 focus:outline-none"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            disabled={isSavingUsername}
+                            onClick={handleSaveCustomUsername}
+                            className="h-7 px-2.5 rounded-lg bg-primary hover:bg-primary-light text-white text-[11px] font-black cursor-pointer shadow-2xs"
+                          >
+                            {isSavingUsername ? '...' : (language === 'TA' ? 'சேமி' : 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingUsername(false)}
+                            className="h-7 px-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 text-[11px] font-bold cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="text-xs sm:text-sm font-black text-primary font-serif">
+                            {thanivivaramUser?.username || 'பயனர்'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomUsernameInput(thanivivaramUser?.username || '');
+                              setIsEditingUsername(true);
+                            }}
+                            className="text-gray-400 hover:text-primary p-0.5 rounded transition-colors cursor-pointer"
+                            title={language === 'TA' ? 'பயனர் பெயரை மாற்றவும்' : 'Edit Username'}
+                          >
+                            <Edit3 className="w-3 h-3 text-primary" />
+                          </button>
+                          <span className="inline-flex items-center gap-1 text-[9px] font-black text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-1.5 py-0.5 rounded-full">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            {language === 'TA' ? 'உள்நுழைந்துள்ளது' : 'Logged In'}
+                          </span>
+                        </>
+                      )}
                     </div>
-                    <div className="text-xs sm:text-sm font-mono font-bold text-gray-900">
-                      {userMobile ? `+91 ${userMobile}` : (language === 'TA' ? 'எண் பதிவு செய்யப்படவில்லை' : 'Not set')}
+                    <div className="text-[11px] font-mono font-bold text-gray-700">
+                      +91 {userMobile}
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchError('');
-                      setShowPhoneModal(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-primary bg-primary/5 hover:bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
-                  >
-                    <Search className="w-3 h-3" />
-                    <span>{language === 'TA' ? 'மாற்று / தேடு' : 'Find / Switch'}</span>
-                  </button>
-
                   <Link
                     href="/register?new=true"
                     onClick={onClose}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold bg-primary hover:bg-primary-light text-white px-3 py-1 rounded-full shadow-xs transition-colors"
+                    className="inline-flex items-center gap-1 text-[11px] font-black bg-primary hover:bg-primary-light text-white px-3 py-1.5 rounded-full shadow-xs transition-colors"
                   >
-                    <PlusCircle className="w-3 h-3" />
-                    <span>{language === 'TA' ? '+ பதிவு செய்க' : '+ Add'}</span>
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>{language === 'TA' ? '+ புதிய வரன் பதிவு' : '+ Register Varan'}</span>
                   </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    title={language === 'TA' ? 'வெளியேறு' : 'Log out'}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>{language === 'TA' ? 'வெளியேறு' : 'Logout'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -547,33 +1070,30 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                 <button
                   type="button"
                   onClick={() => setSelectedFilter('ALL')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    selectedFilter === 'ALL'
-                      ? 'bg-white text-primary shadow-xs font-extrabold'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${selectedFilter === 'ALL'
+                    ? 'bg-white text-primary shadow-xs font-extrabold'
+                    : 'text-gray-600 hover:text-gray-900'
+                    }`}
                 >
                   {language === 'TA' ? `அனைத்தும் (${registrations.length})` : `All (${registrations.length})`}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedFilter('FEMALE')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    selectedFilter === 'FEMALE'
-                      ? 'bg-white text-rose-700 shadow-xs font-extrabold'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${selectedFilter === 'FEMALE'
+                    ? 'bg-white text-rose-700 shadow-xs font-extrabold'
+                    : 'text-gray-600 hover:text-gray-900'
+                    }`}
                 >
                   {language === 'TA' ? `மணமகள் (${bridesCount})` : `Brides (${bridesCount})`}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedFilter('MALE')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    selectedFilter === 'MALE'
-                      ? 'bg-white text-blue-700 shadow-xs font-extrabold'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${selectedFilter === 'MALE'
+                    ? 'bg-white text-blue-700 shadow-xs font-extrabold'
+                    : 'text-gray-600 hover:text-gray-900'
+                    }`}
                 >
                   {language === 'TA' ? `மணமகன் (${groomsCount})` : `Grooms (${groomsCount})`}
                 </button>
@@ -658,21 +1178,19 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                             />
                           ) : (
                             <div
-                              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex items-center justify-center border shadow-xs ${
-                                isFemale
-                                  ? 'bg-rose-50 text-rose-500 border-rose-200'
-                                  : 'bg-blue-50 text-blue-500 border-blue-200'
-                              }`}
+                              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex items-center justify-center border shadow-xs ${isFemale
+                                ? 'bg-rose-50 text-rose-500 border-rose-200'
+                                : 'bg-blue-50 text-blue-500 border-blue-200'
+                                }`}
                             >
                               <User className="w-7 h-7" />
                             </div>
                           )}
                           <span
-                            className={`absolute -bottom-1 -right-1 text-[9px] font-black px-1.5 py-0.5 rounded-full border shadow-2xs ${
-                              isFemale
-                                ? 'bg-rose-600 text-white border-white'
-                                : 'bg-blue-600 text-white border-white'
-                            }`}
+                            className={`absolute -bottom-1 -right-1 text-[9px] font-black px-1.5 py-0.5 rounded-full border shadow-2xs ${isFemale
+                              ? 'bg-rose-600 text-white border-white'
+                              : 'bg-blue-600 text-white border-white'
+                              }`}
                           >
                             {isFemale ? (language === 'TA' ? 'பெண்' : 'F') : (language === 'TA' ? 'ஆண்' : 'M')}
                           </span>
@@ -742,11 +1260,10 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                         {/* Approval Status Pill */}
                         <div className="flex items-center gap-1">
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              isApproved
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                : 'bg-amber-50 text-amber-700 border-amber-300'
-                            }`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${isApproved
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                              : 'bg-amber-50 text-amber-700 border-amber-300'
+                              }`}
                           >
                             <ShieldCheck className="w-3 h-3" />
                             <span>
@@ -785,7 +1302,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                             onClick={() => {
                               localStorage.setItem('namma_matrimony_draft', JSON.stringify(c));
                               onClose();
-                              window.location.href = '/register';
+                              window.location.href = `/register?edit=${encodeURIComponent(c.displayId || c.registrationId || c.refId || '')}`;
                             }}
                             className="w-7 h-7 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 flex items-center justify-center transition-colors cursor-pointer"
                             title={language === 'TA' ? 'திருத்து' : 'Edit'}
@@ -919,12 +1436,10 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               </h3>
               <p className="text-xs text-gray-600 leading-relaxed">
                 {language === 'TA'
-                  ? `நீங்கள் "${candidateToDelete.fullName || candidateToDelete.name || 'வரன்'}" (${
-                      candidateToDelete.displayId || candidateToDelete.registrationId || ''
-                    }) அவர்களின் பதிவை நீக்க விரும்புகிறீர்களா? நீக்கிய பிறகு இதை மீட்டெடுக்க முடியாது.`
-                  : `Are you sure you want to permanently delete "${
-                      candidateToDelete.fullName || candidateToDelete.name || 'Candidate'
-                    }" (${candidateToDelete.displayId || candidateToDelete.registrationId || ''})?`}
+                  ? `நீங்கள் "${candidateToDelete.fullName || candidateToDelete.name || 'வரன்'}" (${candidateToDelete.displayId || candidateToDelete.registrationId || ''
+                  }) அவர்களின் பதிவை நீக்க விரும்புகிறீர்களா? நீக்கிய பிறகு இதை மீட்டெடுக்க முடியாது.`
+                  : `Are you sure you want to permanently delete "${candidateToDelete.fullName || candidateToDelete.name || 'Candidate'
+                  }" (${candidateToDelete.displayId || candidateToDelete.registrationId || ''})?`}
               </p>
             </div>
 
