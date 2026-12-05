@@ -747,33 +747,40 @@ export default function AkshayamProfileView({
       {/* Print-specific style adjustments */}
       <style jsx global>{`
         @page {
-          size: A4;
-          margin: 10mm 12mm;
+          size: A4 portrait;
+          margin: 8mm 10mm;
         }
         @media print {
-          body {
+          html, body {
             background-color: white !important;
             color: black !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
           }
           .no-print {
             display: none !important;
           }
-          .page-break {
-            page-break-before: always;
+          .single-page-print {
+            max-height: 274mm !important;
+            overflow: hidden !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            page-break-after: avoid !important;
           }
         }
       `}</style>
 
-      {/* DEDICATED TRADITIONAL PAPER PRINT VIEW */}
-      <div className="hidden print:block bg-white text-black font-serif w-full max-w-full mx-auto text-[11.5px] leading-[1.45]">
+      {/* DEDICATED TRADITIONAL PAPER PRINT VIEW (Strictly 1 A4 Page) */}
+      <div className="hidden print:block single-page-print bg-white text-black font-serif w-full max-w-full mx-auto text-[10.5px] leading-[1.35]">
         {/* Header */}
-        <div className="relative text-center border-b border-gray-800 pb-2 mb-3">
-          <div className="text-[11px] font-bold">உ</div>
-          <div className="text-[13px] font-bold">சுப முகூர்த்த ஜாதக &amp; வரன் குறிப்பு</div>
-          <div className="text-[11px] text-gray-800">நம்ம மேட்ரிமோனி (Namma Matrimony)</div>
-          <div className="absolute right-0 top-0 text-right text-[10.5px]">
+        <div className="relative text-center border-b border-gray-800 pb-1.5 mb-2">
+          <div className="text-[10px] font-bold">உ</div>
+          <div className="text-[12.5px] font-bold">சுப முகூர்த்த ஜாதக &amp; வரன் குறிப்பு</div>
+          <div className="text-[10px] text-gray-800">நம்ம மேட்ரிமோனி (Namma Matrimony)</div>
+          <div className="absolute right-0 top-0 text-right text-[10px]">
             <div className="font-bold">{displayId}</div>
             {cleanDob && <div>{cleanDob}</div>}
           </div>
@@ -873,17 +880,17 @@ export default function AkshayamProfileView({
 
         {/* Uploaded Jathagam Image */}
         {horoscopeDocUrl && !isPdfUrl(horoscopeDocUrl) && (
-          <div className="mt-3 pt-2 border-t border-gray-800">
+          <div className="mt-2 pt-1.5 border-t border-gray-800">
             <img
               src={horoscopeDocUrl}
               alt="ஜாதகம்"
-              className="w-full max-h-[470px] object-contain mx-auto"
+              className="w-full max-h-[115mm] object-contain mx-auto"
             />
           </div>
         )}
 
         {/* Dasa Balance & Traditional Footer */}
-        <div className="mt-3 pt-2 border-t border-gray-400 text-[11px] space-y-1">
+        <div className="mt-2 pt-1.5 border-t border-gray-400 text-[10px] space-y-0.5">
           {(profile?.dasaPlanet || profile?.dasaYears) && (
             <div>
               <span className="font-semibold">ஜனன கால தசை இருப்பு :</span>{' '}
