@@ -137,7 +137,7 @@ export default function AkshayamProfileView({
   // Derived Values
   const displayId = profile?.registrationId || profile?.displayId || profile?.refId || 'NM-0001';
   const fullName = profile?.fullName || profile?.name || 'பெயர் குறிப்பிடப்படவில்லை';
-  const gender = profile?.gender === 'FEMALE' ? 'மணமகள் (Bride)' : 'மணமகன் (Groom)';
+  const gender = profile?.gender === 'FEMALE' ? 'மணமகள் (Bride)' : profile?.gender === 'TRANSGENDER' ? 'திருநங்கை / திருநம்பி (Transgender)' : 'மணமகன் (Groom)';
 
   // Calculate Age
   const calculateAge = (dobString?: string) => {
@@ -719,6 +719,25 @@ export default function AkshayamProfileView({
   };
 
   const handlePrint = () => {
+    if (horoscopeDocUrl && !isPdfUrl(horoscopeDocUrl) && typeof window !== 'undefined') {
+      const img = new Image();
+      let printed = false;
+      const trigger = () => {
+        if (!printed) {
+          printed = true;
+          window.print();
+        }
+      };
+      img.onload = trigger;
+      img.onerror = trigger;
+      img.src = horoscopeDocUrl;
+      if (img.complete) {
+        trigger();
+      } else {
+        setTimeout(trigger, 800);
+      }
+      return;
+    }
     window.print();
   };
 
@@ -727,20 +746,19 @@ export default function AkshayamProfileView({
 
       {/* Print-specific style adjustments */}
       <style jsx global>{`
+        @page {
+          size: A4;
+          margin: 10mm 12mm;
+        }
         @media print {
           body {
             background-color: white !important;
             color: black !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
           .no-print {
             display: none !important;
-          }
-          .print-full {
-            box-shadow: none !important;
-            border: 1px solid #ddd !important;
-            margin: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
           }
           .page-break {
             page-break-before: always;
@@ -748,8 +766,139 @@ export default function AkshayamProfileView({
         }
       `}</style>
 
-      {/* Main Container Card in Traditional Royal Burgundy & Ornate Gold */}
-      <div className="max-w-4xl mx-auto bg-white rounded-2xl sm:rounded-3xl shadow-xl border-2 border-[#D4AF37]/50 overflow-hidden relative print:border-none print:shadow-none print-full">
+      {/* DEDICATED TRADITIONAL PAPER PRINT VIEW */}
+      <div className="hidden print:block bg-white text-black font-serif w-full max-w-full mx-auto text-[11.5px] leading-[1.45]">
+        {/* Header */}
+        <div className="relative text-center border-b border-gray-800 pb-2 mb-3">
+          <div className="text-[11px] font-bold">உ</div>
+          <div className="text-[13px] font-bold">சுப முகூர்த்த ஜாதக &amp; வரன் குறிப்பு</div>
+          <div className="text-[11px] text-gray-800">நம்ம மேட்ரிமோனி (Namma Matrimony)</div>
+          <div className="absolute right-0 top-0 text-right text-[10.5px]">
+            <div className="font-bold">{displayId}</div>
+            {cleanDob && <div>{cleanDob}</div>}
+          </div>
+        </div>
+
+        {/* Two-column Colon-Aligned Basic Details */}
+        {(() => {
+          const dList = Array.isArray(profile?.doshams) ? profile.doshams : (profile?.dosham ? [profile.dosham] : []);
+          const cleanDList = dList.filter((d: any) => d && d !== 'NONE' && d !== 'null');
+          const doshamPrint = cleanDList.length === 0
+            ? 'சுத்த ஜாதகம் (தோஷமில்லை)'
+            : cleanDList.map((d: any) => {
+                const s = String(d).toUpperCase();
+                if (s === 'SEVVAI') return 'செவ்வாய் தோஷம்';
+                if (s === 'RAHU_KETHU' || s === 'RAGU_KETHU') return 'ராகு - கேது தோஷம்';
+                if (s === 'SEVVAI_RAHU_KETHU') return 'செவ்வாய் & ராகு-கேது';
+                if (s === 'NAGA') return 'நாக தோஷம்';
+                if (s === 'OTHER') return 'இதர தோஷங்கள்';
+                return d;
+              }).join(', ');
+
+          const koottamText = profile?.koottam || profile?.kootam || '';
+          const casteKulam = [profile?.caste, koottamText && !koottamText.includes('Discuss') ? koottamText : ''].filter(Boolean).join(' / ');
+          const workParts = [
+            profile?.designation || fam?.designation || jData?.designation,
+            profile?.companyName || fam?.organisation || jData?.companyName,
+          ].filter(Boolean).join(' @ ');
+          const incomeText = profile?.monthlyIncome || fam?.salary || jData?.monthlyIncome || '';
+          const siblingsSummary = siblingsList.length > 0
+            ? siblingsList.map((s: any) => `${s.name} (${formatSiblingRelation(s.relation)})`).join(', ')
+            : '-';
+
+          const leftRows = [
+            { label: 'பெயர்', value: fullName },
+            { label: 'தந்தை பெயர்', value: [fatherName, isFatherLate ? '(காலம்)' : fatherOccupation].filter(Boolean).join(' - ') || '-' },
+            { label: 'தாயார் பெயர்', value: [motherName, isMotherLate ? '(காலம்)' : motherOccupation].filter(Boolean).join(' - ') || '-' },
+            { label: 'பிறந்த தேதி', value: cleanDob ? `${cleanDob}${age ? ` (${age} வயது)` : ''}` : '-' },
+            { label: 'பிறந்த நேரம்', value: profile?.tob || profile?.birthTime || jData?.birthTime || '-' },
+            { label: 'திருமண நிலை', value: cleanMaritalStatus },
+            { label: 'சமூகம் / குலம்', value: casteKulam || '-' },
+            { label: 'கல்வித் தகுதி', value: educationDisplay || '-' },
+            { label: 'தொழில் / பணி', value: workParts || '-' },
+          ];
+
+          const rightRows = [
+            { label: 'பாலினம்', value: gender },
+            { label: 'பிறந்த ஊர்', value: profile?.lob || profile?.birthPlace || jData?.birthPlace || '-' },
+            { label: 'வசிக்கும் ஊர்', value: profile?.city || '-' },
+            { label: 'உயரம்', value: heightDisplay || '-' },
+            { label: 'ஜென்ம நட்சத்திரம்', value: [profile?.nakshatram || profile?.nakshatra || '-', paadhamDisplay].filter(Boolean).join(' ') },
+            { label: 'ஜென்ம ராசி', value: profile?.rasi || '-' },
+            { label: 'ஜென்ம லக்னம்', value: calculatedLagnam || '-' },
+            { label: 'தோஷம்', value: doshamPrint },
+            { label: 'மாத வருமானம்', value: incomeText ? (String(incomeText).startsWith('₹') ? incomeText : `₹${incomeText}`) : '-' },
+          ];
+
+          return (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-x-6">
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {leftRows.map((r) => (
+                      <tr key={r.label}>
+                        <td className="py-0.5 pr-2 font-semibold align-top whitespace-nowrap w-[112px]">{r.label}</td>
+                        <td className="py-0.5 pr-1.5 align-top w-2">:</td>
+                        <td className="py-0.5 align-top">{r.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {rightRows.map((r) => (
+                      <tr key={r.label}>
+                        <td className="py-0.5 pr-2 font-semibold align-top whitespace-nowrap w-[118px]">{r.label}</td>
+                        <td className="py-0.5 pr-1.5 align-top w-2">:</td>
+                        <td className="py-0.5 align-top">{r.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {(siblingsList.length > 0 || totalAssets || houseType) && (
+                <div className="border-t border-gray-300 pt-1.5 space-y-0.5 text-[11px]">
+                  {siblingsList.length > 0 && (
+                    <div><span className="font-semibold">உடன்பிறப்புகள் :</span> {siblingsSummary}</div>
+                  )}
+                  {(houseType || totalAssets) && (
+                    <div><span className="font-semibold">சொத்து / வீடு :</span> {[houseType, totalAssets].filter(Boolean).join(' • ')}</div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Uploaded Jathagam Image */}
+        {horoscopeDocUrl && !isPdfUrl(horoscopeDocUrl) && (
+          <div className="mt-3 pt-2 border-t border-gray-800">
+            <img
+              src={horoscopeDocUrl}
+              alt="ஜாதகம்"
+              className="w-full max-h-[470px] object-contain mx-auto"
+            />
+          </div>
+        )}
+
+        {/* Dasa Balance & Traditional Footer */}
+        <div className="mt-3 pt-2 border-t border-gray-400 text-[11px] space-y-1">
+          {(profile?.dasaPlanet || profile?.dasaYears) && (
+            <div>
+              <span className="font-semibold">ஜனன கால தசை இருப்பு :</span>{' '}
+              {profile.dasaPlanet || 'கேது'} திசை {profile.dasaYears || 0} வருடம் {profile.dasaMonths || 0} மாதம் {profile.dasaDays || 0} நாள்
+            </div>
+          )}
+          <div className="text-center font-bold pt-1">சுபம்</div>
+          <div className="text-center text-[10px] text-gray-700 border-t border-gray-400 pt-1">
+            நம்ம மேட்ரிமோனி (Namma Matrimony) • {BRANDING.taglineTamil}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Container Card in Traditional Royal Burgundy & Ornate Gold (Screen Only) */}
+      <div className="max-w-4xl mx-auto bg-white rounded-2xl sm:rounded-3xl shadow-xl border-2 border-[#D4AF37]/50 overflow-hidden relative print:hidden">
 
         {/* Top Gold & Maroon Traditional Header Border */}
         <div className="h-3 w-full bg-gradient-to-r from-primary via-[#D4AF37] to-primary"></div>
@@ -1191,7 +1340,8 @@ export default function AkshayamProfileView({
                         if (s === 'SEVVAI') return language === 'TA' ? '🔴 செவ்வாய் தோஷம்' : 'Sevvai Dosham';
                         if (s === 'RAHU_KETHU' || s === 'RAGU_KETHU') return language === 'TA' ? '🪐 ராகு - கேது தோஷம்' : 'Rahu - Ketu Dosham';
                         if (s === 'SEVVAI_RAHU_KETHU') return language === 'TA' ? '⚡ செவ்வாய் & ராகு-கேது' : 'Sevvai & Rahu-Ketu';
-                        if (s === 'NAGA') return language === 'TA' ? '🔮 நாக தோஷம்' : 'Naga Dosham';
+                        if (s === 'NAGA') return language === 'TA' ? '🐍 நாக தோஷம்' : 'Naga Dosham';
+                        if (s === 'OTHER') return language === 'TA' ? '🔮 இதர தோஷங்கள்' : 'Other Doshams';
                         return d;
                       }).join(', ');
                     })()}
@@ -1215,34 +1365,62 @@ export default function AkshayamProfileView({
 
               {/* Jathagam Copy Document Attachment */}
               {horoscopeDocUrl && (
-                <div className="no-print bg-[#FFFDF9] border border-primary/20 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText className="w-5 h-5 text-primary shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-gray-900 truncate">ஜாதக அசல் நகல் இணைக்கப்பட்டுள்ளது</p>
-                      <p className="text-[11px] text-gray-500">Original Horoscope PDF / Image Copy</p>
+                <>
+                  <div className="no-print bg-[#FFFDF9] border border-primary/20 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-5 h-5 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-gray-900 truncate">
+                          {language === 'TA' ? 'ஜாதக அசல் நகல் இணைக்கப்பட்டுள்ளது' : 'Original Horoscope Attached'}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          {language === 'TA' ? 'அச்சிடும்போது ஜாதகமும் சேர்த்து அச்சிடப்படும்' : 'Included automatically when printing'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDocModal({ url: horoscopeDocUrl, title: language === 'TA' ? 'ஜாதக அசல் நகல்' : 'Original Horoscope Document', isPdf: isPdfUrl(horoscopeDocUrl) })}
+                        className="inline-flex items-center gap-1 bg-primary text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-primary-light transition-all cursor-pointer shadow-2xs"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>{language === 'TA' ? 'பார்வையிடுக' : 'View'}</span>
+                      </button>
+                      <a
+                        href={horoscopeDocUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="p-1.5 rounded-lg bg-white border border-primary/20 text-primary hover:bg-primary/5 transition-all cursor-pointer"
+                        title={language === 'TA' ? 'திற / பதிவிறக்க' : 'Open / Download'}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setDocModal({ url: horoscopeDocUrl, title: 'ஜாதக அசல் நகல் (Original Horoscope Document)', isPdf: isPdfUrl(horoscopeDocUrl) })}
-                      className="inline-flex items-center gap-1 bg-primary text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-primary-light transition-all cursor-pointer shadow-2xs"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>பார்வையிடுக</span>
-                    </button>
-                    <a
-                      href={horoscopeDocUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-1.5 rounded-lg bg-white border border-primary/20 text-primary hover:bg-primary/5 transition-all cursor-pointer"
-                      title="Open / Download"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+
+                  {/* Print-only Jathagam Image / Document */}
+                  <div className="hidden print:block mt-4 border border-[#D4AF37]/50 rounded-xl p-3 bg-white break-inside-avoid page-break">
+                    <p className="text-xs font-bold text-primary mb-2">
+                      {language === 'TA' ? 'ஜாதக அசல் நகல்' : 'Original Horoscope Copy'}
+                    </p>
+                    {isPdfUrl(horoscopeDocUrl) ? (
+                      <object
+                        data={horoscopeDocUrl}
+                        type="application/pdf"
+                        className="w-full h-[780px] rounded-lg border border-gray-200"
+                      >
+                        <p className="text-xs text-gray-600">{horoscopeDocUrl}</p>
+                      </object>
+                    ) : (
+                      <img
+                        src={horoscopeDocUrl}
+                        alt={language === 'TA' ? 'ஜாதகம்' : 'Horoscope'}
+                        className="w-full max-h-[820px] object-contain mx-auto rounded-lg"
+                      />
+                    )}
                   </div>
-                </div>
+                </>
               )}
             </div>
           </div>
@@ -1700,7 +1878,9 @@ export default function AkshayamProfileView({
                           ? (language === 'TA' ? 'சொந்த தொழில் மட்டும்' : 'Business Only')
                           : careerTypePreference === 'BOTH'
                             ? (language === 'TA' ? 'வேலை அல்லது தொழில்' : 'Job or Business')
-                            : ''}
+                            : careerTypePreference === 'NO_PREFERENCE'
+                              ? (language === 'TA' ? 'தொழில் மற்றும் வேலை எதிர்பார்ப்பு இல்லை' : 'No Career Preference')
+                              : ''}
                     </span>
                     {preferredSectorsList.length > 0 && (
                       <p className="text-[11px] text-primary font-medium mt-1">

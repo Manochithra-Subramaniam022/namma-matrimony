@@ -251,7 +251,7 @@ export function getKoottamFieldLabel(caste: string, language: 'TA' | 'EN' = 'TA'
 
   if (c.includes('no caste') || c.includes('சாதி இல்லை') || c.includes('caste no bar') || c.includes('inter-caste')) {
     return {
-      title: language === 'TA' ? 'கூட்டம் / குலம் (Kulam / Koottam)' : 'Kulam / Koottam',
+      title: language === 'TA' ? 'கூட்டம் / குலம்' : 'Kulam / Koottam',
       placeholder: language === 'TA' ? 'தேர்வு செய்க அல்லது நேரில் பேசிக்கொள்ளலாம்' : 'Select or Discuss',
       isGotram: false
     };
@@ -259,7 +259,7 @@ export function getKoottamFieldLabel(caste: string, language: 'TA' | 'EN' = 'TA'
 
   if (c.includes('brahmin') || c.includes('பிராமணர்')) {
     return {
-      title: language === 'TA' ? 'கோத்ரம் / குலம் (Gotram / Clan)' : 'Gotram / Clan',
+      title: language === 'TA' ? 'கோத்ரம் / குலம்' : 'Gotram / Clan',
       placeholder: language === 'TA' ? 'கோத்ரத்தைத் தேர்வு செய்யவும்' : 'Select Gotram',
       isGotram: true
     };
@@ -267,7 +267,7 @@ export function getKoottamFieldLabel(caste: string, language: 'TA' | 'EN' = 'TA'
 
   if (c.includes('chettiar') || c.includes('செட்டியார்')) {
     return {
-      title: language === 'TA' ? 'கோவில் பிரிவு / கூட்டம் (Temple / Clan)' : 'Temple Pirivu / Clan',
+      title: language === 'TA' ? 'கோவில் பிரிவு / கூட்டம்' : 'Temple Pirivu / Clan',
       placeholder: language === 'TA' ? 'கோவில் பிரிவைத் தேர்வு செய்யவும்' : 'Select Temple / Clan',
       isGotram: false
     };
@@ -275,17 +275,38 @@ export function getKoottamFieldLabel(caste: string, language: 'TA' | 'EN' = 'TA'
 
   if (c.includes('naidu') || c.includes('நாயுடு') || c.includes('reddy') || c.includes('ரெட்டி') || c.includes('viswakarma') || c.includes('விஸ்வகர்மா')) {
     return {
-      title: language === 'TA' ? 'கோத்ரம் / கிளை (Gotram / Kilai)' : 'Gotram / Kilai',
+      title: language === 'TA' ? 'கோத்ரம் / கிளை' : 'Gotram / Kilai',
       placeholder: language === 'TA' ? 'கோத்ரம் / கிளையைத் தேர்வு செய்யவும்' : 'Select Gotram / Kilai',
       isGotram: true
     };
   }
 
   return {
-    title: language === 'TA' ? 'கூட்டம் / குலம் / கிளை (Koottam / Kulam / Clan)' : 'Koottam / Kulam / Clan',
+    title: language === 'TA' ? 'கூட்டம் / குலம் / கிளை' : 'Koottam / Kulam / Clan',
     placeholder: language === 'TA' ? 'கூட்டத்தைத் தேர்வு செய்யவும்' : 'Select Koottam / Kulam',
     isGotram: false
   };
+}
+
+/**
+ * Formats bilingual "English (Tamil)" koottam labels to show strictly Tamil or strictly English.
+ */
+export function formatKoottamLabel(item: string, language: 'TA' | 'EN'): string {
+  if (!item) return '';
+  const match = item.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+  if (match) {
+    const part1 = match[1].trim();
+    const part2 = match[2].trim();
+    const hasTamil1 = /[\u0B80-\u0BFF]/.test(part1);
+    const hasTamil2 = /[\u0B80-\u0BFF]/.test(part2);
+    if (hasTamil2 && !hasTamil1) {
+      return language === 'TA' ? part2 : part1;
+    }
+    if (hasTamil1 && !hasTamil2) {
+      return language === 'TA' ? part1 : part2;
+    }
+  }
+  return item;
 }
 
 /**

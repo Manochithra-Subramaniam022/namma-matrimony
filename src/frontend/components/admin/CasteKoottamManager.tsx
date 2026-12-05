@@ -4,11 +4,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   CASTE_OPTIONS,
   DropdownOption,
+  translateTerm,
 } from '@/constants/demographics';
 import {
   DEFAULT_CASTE_KOOTTAM_MAP,
   CasteKoottamConfig,
   getKoottamFieldLabel,
+  formatKoottamLabel,
 } from '@/constants/casteKoottam';
 import {
   Building,
@@ -349,11 +351,6 @@ export default function CasteKoottamManager({
             <h2 className="text-xl sm:text-2xl font-serif font-black tracking-tight text-white">
               {language === 'TA' ? 'சாதி & கூட்டம் மேலாண்மை' : 'Main Caste & Koottam Manager'}
             </h2>
-            <p className="text-xs sm:text-sm text-rose-100/90 max-w-2xl leading-relaxed">
-              {language === 'TA'
-                ? 'ஒவ்வொரு முதன்மை சாதிக்கும் உரிய கூட்டங்கள், குலங்கள் மற்றும் கோத்ரங்களை இங்கு நிர்வாகி வரையறுக்கலாம். இங்கு சேர்க்கப்படும் அல்லது நீக்கப்படும் விவரங்கள் வரன் பதிவு படிவத்தில் (Registration Wizard) உடனடியாக மாறும்.'
-                : 'Define and customize the official Koottam, Kulam, and Gotram lists for each main caste. Updates made here are instantly reflected in candidate registration and search filters.'}
-            </p>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -428,9 +425,6 @@ export default function CasteKoottamManager({
                 >
                   <div className="truncate">
                     <div className="truncate">{language === 'TA' ? c.labelTa : c.labelEn}</div>
-                    <div className={`text-[10px] font-normal truncate ${isSelected ? 'text-rose-200' : 'text-gray-400'}`}>
-                      {c.value}
-                    </div>
                   </div>
 
                   <span
@@ -464,7 +458,11 @@ export default function CasteKoottamManager({
               </div>
 
               <h3 className="text-base sm:text-xl font-serif font-black text-gray-900 mt-1">
-                {selectedCaste}
+                {(() => {
+                  const found = CASTE_OPTIONS.find((opt) => opt.value === selectedCaste);
+                  if (found) return language === 'TA' ? found.labelTa : found.labelEn;
+                  return translateTerm(selectedCaste, language);
+                })()}
               </h3>
             </div>
 
@@ -558,7 +556,7 @@ export default function CasteKoottamManager({
                         {idx + 1}.
                       </span>
                       <span className="text-xs font-bold text-gray-800 truncate" title={k}>
-                        {k}
+                        {formatKoottamLabel(k, language)}
                       </span>
                     </div>
 

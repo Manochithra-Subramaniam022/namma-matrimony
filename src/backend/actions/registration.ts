@@ -9,7 +9,7 @@ export async function getNextRegistrationId(): Promise<string> {
 
     if (error) {
       console.error('Supabase getNextRegistrationId query error:', error);
-      return 'nm-0001';
+      return 'NM-0001';
     }
 
     let maxNum = 0;
@@ -27,10 +27,10 @@ export async function getNextRegistrationId(): Promise<string> {
       }
     }
     const nextNum = maxNum + 1;
-    return `nm-${String(nextNum).padStart(4, '0')}`;
+    return `NM-${String(nextNum).padStart(4, '0')}`;
   } catch (err) {
     console.error('getNextRegistrationId failed:', err);
-    return 'nm-0001';
+    return 'NM-0001';
   }
 }
 
@@ -209,6 +209,12 @@ export async function getProfileById(displayIdOrId: string) {
       ? await supabase.from('Expectations').select('*').eq('userId', profile.userId).maybeSingle()
       : { data: null };
 
+    let userMobile: string | null = profile.profileCreatedBy || null;
+    if (profile.userId) {
+      const { data: uRow } = await supabase.from('User').select('mobile_no').eq('id', profile.userId).maybeSingle();
+      if (uRow?.mobile_no) userMobile = uRow.mobile_no;
+    }
+
     const { data: siblings } = family?.id
       ? await supabase.from('Sibling').select('*').eq('familyId', family.id)
       : { data: [] };
@@ -244,8 +250,30 @@ export async function getProfileById(displayIdOrId: string) {
     const motherOccupation = isMotherLate ? null : (family?.motherStatus || profile.jathagamData?.motherOccupation || profile.motherOccupation || null);
     const motherMobile = family?.motherMobile || profile.jathagamData?.motherMobile || profile.motherMobile || null;
 
+    const rawChildrenAge = typeof profile.childrenAge === 'string' ? profile.childrenAge : '';
+    const parsedChildrenDep = profile.jathagamData?.childrenDependency
+      || (rawChildrenAge.includes('Not Dependent') ? 'NOT_DEPENDENT' : 'DEPENDENT');
+    const parsedChildrenDetails = profile.jathagamData?.childrenDetails
+      || rawChildrenAge.replace(/\s*\((?:Not\s+)?Dependent\)\s*$/i, '').trim()
+      || null;
+
     return {
       ...profile,
+      whatsappNumber: profile.whatsappNumber || userMobile || profile.profileCreatedBy || null,
+      profileFor: profile.jathagamData?.profileFor || profile.profileFor || 'SELF',
+      customKoottam: profile.jathagamData?.customKoottam || profile.customKoottam || null,
+      motherTongue: profile.jathagamData?.motherTongue || profile.motherTongue || null,
+      marriageYear: profile.jathagamData?.marriageYear || profile.marriageYear || null,
+      divorceYear: profile.jathagamData?.divorceYear || profile.divorceYear || null,
+      haveChildren: Boolean(profile.haveChildren ?? profile.jathagamData?.haveChildren),
+      childrenCount: Number(profile.numberOfChildren ?? profile.jathagamData?.childrenCount) || 0,
+      childrenDependency: parsedChildrenDep,
+      childrenDetails: parsedChildrenDetails,
+      dasaPlanet: profile.jathagamData?.dasaPlanet || profile.dasaPlanet || 'Sun',
+      dasaYears: Number(profile.jathagamData?.dasaYears ?? profile.dasaYears) || 0,
+      dasaMonths: Number(profile.jathagamData?.dasaMonths ?? profile.dasaMonths) || 0,
+      dasaDays: Number(profile.jathagamData?.dasaDays ?? profile.dasaDays) || 0,
+
       fatherName,
       fatherStatus: isFatherLate ? 'LATE' : (family?.fatherStatus || profile.jathagamData?.fatherStatus || profile.fatherStatus || 'ALIVE'),
       fatherLivingStatus: isFatherLate ? 'LATE' : 'ALIVE',
@@ -298,7 +326,10 @@ export async function getProfileById(displayIdOrId: string) {
         motherMobile,
         siblings: siblingsList,
       },
-      expectations: expectations || profile.jathagamData?.expectations || {},
+      expectations: {
+        ...(profile.jathagamData?.expectations || {}),
+        ...(expectations || {}),
+      },
     };
   } catch (err) {
     console.error('getProfileById error:', err);
@@ -329,7 +360,12 @@ export async function registerProfileWithPrisma(formData: any) {
     const email = formData.email || `${cleanMobile}@nammamatrimony.local`;
 
     // Map gender enum
-    const gender = formData.gender === 'FEMALE' ? 'FEMALE' : 'MALE';
+    const gender =
+      formData.gender === 'FEMALE'
+        ? 'FEMALE'
+        : formData.gender === 'TRANSGENDER'
+          ? 'TRANSGENDER'
+          : 'MALE';
 
     // Map marital status
     let maritalStatus: any = 'NEVER_MARRIED';
@@ -341,10 +377,15 @@ export async function registerProfileWithPrisma(formData: any) {
     let physicalCondition: any = 'AVERAGE';
     if (formData.physicalCondition?.toLowerCase().includes('differently')) physicalCondition = 'AVERAGE';
 
-    // Map family status
-    let familyStatus: any = 'MIDDLE';
-    if (formData.familyStatus?.toLowerCase().includes('upper')) familyStatus = 'UPPER_MIDDLE';
-    else if (formData.familyStatus?.toLowerCase().includes('rich') || formData.familyStatus?.toLowerCase().includes('affluent')) familyStatus = 'HIGH';
+    // Map family status (no default value)
+    let familyStatus: any = null;
+    const rawFamStatus = (formData.familyStatus || '').toLowerCase();
+    if (rawFamStatus.includes('vvip')) familyStatus = 'VVIP';
+    else if (rawFamStatus.includes('vip') || rawFamStatus.includes('affluent')) familyStatus = 'VIP';
+    else if (rawFamStatus.includes('upper')) familyStatus = 'UPPER_MIDDLE';
+    else if (rawFamStatus.includes('lower')) familyStatus = 'LOWER_MIDDLE';
+    else if (rawFamStatus.includes('middle')) familyStatus = 'MIDDLE';
+    else if (rawFamStatus.includes('rich') || rawFamStatus.includes('high')) familyStatus = 'HIGH';
 
     // Map habits
     const habitMap = (val: string): any => {
@@ -384,6 +425,8 @@ export async function registerProfileWithPrisma(formData: any) {
 
     let primaryUserId = existingUser?.id;
 
+    const chosenUsername = (formData.username || '').trim() || (formData.fullName || '').trim() || cleanMobile;
+
     if (!existingUser) {
       primaryUserId = crypto.randomUUID();
       const { error: userErr } = await supabase.from('User').insert([{
@@ -392,7 +435,7 @@ export async function registerProfileWithPrisma(formData: any) {
         email,
         password: formData.password || null,
         whatsappProfileDeliveryNumber: formData.whatsappNumber || null,
-        userid: `ACC-${cleanMobile}`,
+        userid: chosenUsername,
         role: 'USER',
         status: 'ACTIVE',
         updatedAt: new Date().toISOString(),
@@ -400,6 +443,11 @@ export async function registerProfileWithPrisma(formData: any) {
       if (userErr) {
         console.error('Supabase User insertion error:', userErr);
         throw new Error(userErr.message || 'Failed to create user account');
+      }
+    } else if (formData.username && formData.username.trim()) {
+      const cleanU = formData.username.trim();
+      if (!existingUser.userid || existingUser.userid.startsWith('ACC-') || existingUser.userid.toLowerCase().startsWith('nm-')) {
+        await supabase.from('User').update({ userid: cleanU, updatedAt: new Date().toISOString() }).eq('id', existingUser.id);
       }
     }
 
@@ -474,7 +522,7 @@ export async function registerProfileWithPrisma(formData: any) {
       lob: formData.birthPlace || formData.placeOfBirth || null,
       height: parseFloat(formData.heightCm || formData.height) || 165,
       weight: parseFloat(formData.weightKg || formData.weight) || 60,
-      physicalCondition: formData.physicalCondition || null,
+      physicalCondition: formData.physicalCondition || 'NORMAL',
       skinColour: formData.complexion || null,
       maritalStatus,
       familyStatus: formData.familyStatus || null,
@@ -498,6 +546,18 @@ export async function registerProfileWithPrisma(formData: any) {
       jathakamUrl: formData.horoscopeUrl || formData.horoscopeFileUrl || null,
       jathagamData: {
         ...(formData.jathagamData || {}),
+        profileFor: formData.profileFor || 'SELF',
+        customKoottam: formData.customKoottam || null,
+        marriageYear: formData.marriageYear || null,
+        divorceYear: formData.divorceYear || null,
+        haveChildren: Boolean(formData.haveChildren === true || formData.haveChildren === 'Yes'),
+        childrenCount: parseInt(formData.childrenCount) || 0,
+        childrenDependency: formData.childrenDependency || 'DEPENDENT',
+        childrenDetails: formData.childrenDetails || null,
+        dasaPlanet: formData.dasaPlanet || 'Sun',
+        dasaYears: Number(formData.dasaYears) || 0,
+        dasaMonths: Number(formData.dasaMonths) || 0,
+        dasaDays: Number(formData.dasaDays) || 0,
         fatherName: formData.fatherName || null,
         fatherStatus: formData.fatherStatus || 'ALIVE',
         fatherLivingStatus: String(formData.fatherStatus).toUpperCase() === 'LATE' ? 'LATE' : 'ALIVE',
@@ -548,6 +608,8 @@ export async function registerProfileWithPrisma(formData: any) {
           expectsThottamLand: Boolean(formData.expectsThottamLand),
           expectsVacantLand: Boolean(formData.expectsVacantLand),
           openToRemarriage: Boolean(formData.openToRemarriage),
+          excludeSelfKulam: formData.excludeSelfKulam !== undefined ? Boolean(formData.excludeSelfKulam) : true,
+          preferredKulams: Array.isArray(formData.preferredKulams) ? formData.preferredKulams : [],
           distanceRadiusKm: formData.distanceRadiusKm ? Number(formData.distanceRadiusKm) : null,
           preferredCity1: formData.preferredCity1 || null,
           preferredCity2: formData.preferredCity2 || null,
@@ -562,7 +624,9 @@ export async function registerProfileWithPrisma(formData: any) {
       casteCertificateUrl: formData.casteCertificateUrl || null,
       haveChildren: Boolean(formData.haveChildren === true || formData.haveChildren === 'Yes'),
       numberOfChildren: parseInt(formData.childrenCount) || 0,
-      childrenAge: formData.childrenDetails || null,
+      childrenAge: formData.childrenDetails
+        ? `${formData.childrenDetails}${formData.childrenDependency ? ` (${formData.childrenDependency === 'NOT_DEPENDENT' ? 'Not Dependent' : 'Dependent'})` : ''}`
+        : (formData.haveChildren && formData.childrenDependency ? (formData.childrenDependency === 'NOT_DEPENDENT' ? 'Not Dependent' : 'Dependent') : null),
     };
 
     let actualProfileId = targetProfileId;

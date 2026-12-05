@@ -33,7 +33,7 @@ export const CASTE_OPTIONS: DropdownOption[] = [
   { value: "Devendra Kula Vellalar", labelEn: "Devendra Kula Vellalar", labelTa: "தேவேந்திர குல வேளாளர்" },
   { value: "Sourashtra", labelEn: "Sourashtra", labelTa: "சௌராஷ்ட்ரா" },
   { value: "Sengunthar / Kaikolar", labelEn: "Sengunthar / Kaikolar", labelTa: "செங்குந்தர் / கைக்கோளர்" },
-  { value: "No Caste", labelEn: "No Caste", labelTa: "சாதி இல்லை (No Caste)" },
+  { value: "No Caste", labelEn: "No Caste", labelTa: "சாதி இல்லை" },
   { value: "Inter-Caste", labelEn: "Inter-Caste", labelTa: "சாதி மறுப்பு" },
   { value: "Caste No Bar", labelEn: "Caste No Bar", labelTa: "சாதி தடையில்லை" },
   { value: "Other", labelEn: "Other", labelTa: "மற்றவை" }

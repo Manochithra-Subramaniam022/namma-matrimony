@@ -272,6 +272,7 @@ model PasswordResetRequest {
 enum Gender {
   MALE
   FEMALE
+  TRANSGENDER
 }
 
 enum PhysicalCondition {

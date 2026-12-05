@@ -19,7 +19,7 @@ export function Step4Payment({
 }: Step4PaymentProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [refId, setRefId] = useState('nm-0001');
+  const [refId, setRefId] = useState('NM-0001');
   const [createdProfile, setCreatedProfile] = useState<any>(null);
 
   useEffect(() => {
@@ -41,19 +41,28 @@ export function Step4Payment({
       paidStatus: 'FREE_COMMUNITY_SERVICE',
     };
 
-    const rawMobile = payload.whatsappNumber || payload.mobileNumber || '';
+    const rawMobile =
+      payload.whatsappNumber ||
+      payload.mobileNumber ||
+      (typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '') ||
+      payload.fatherMobile ||
+      payload.motherMobile ||
+      '';
     const cleanMobile = rawMobile.replace(/\D/g, '').slice(-10);
+    if (cleanMobile.length === 10 && !payload.whatsappNumber) {
+      payload.whatsappNumber = cleanMobile;
+    }
     if (!cleanMobile || cleanMobile.length < 10) {
       alert(
         language === 'TA'
-          ? 'வரன் பதிவு செய்ய 10 இலக்க மொபைல் எண் கட்டாயம் தேவை! தயவுசெய்து படி 1-க்குச் சென்று மொபைல் எண்ணை உள்ளிடவும்.'
-          : 'A valid 10-digit mobile number is mandatory to create a profile! Please return to Step 1 and provide your mobile number.'
+          ? 'வரன் பதிவு செய்ய தனிவிவரத்தில் உள்நுழைந்திருக்க வேண்டும் அல்லது குடும்பத் தொடர்பு எண் தேவை.'
+          : 'Please log in to Thanivivaram or provide a contact mobile number in Family Details to submit.'
       );
       setIsSubmitting(false);
       return;
     }
 
-    let assignedId = refId || 'nm-0001';
+    let assignedId = refId || 'NM-0001';
 
     try {
       const res = await fetch('/api/register', {
@@ -105,44 +114,12 @@ export function Step4Payment({
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      
-      {/* 1. 100% FREE COMMUNITY SERVICE BANNER */}
-      <div className="bg-gradient-to-br from-primary via-primary-light to-[#580016] text-white p-5 sm:p-8 rounded-2xl sm:rounded-3xl shadow-xl border-2 border-[#D4AF37]/50 relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mr-8 -mt-8 w-40 h-40 bg-[#D4AF37]/20 rounded-full blur-2xl"></div>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/25 text-[#F3E5AB] text-xs font-bold border border-[#D4AF37]/40">
-              <Heart className="w-3.5 h-3.5 text-[#D4AF37] fill-[#D4AF37] shrink-0" />
-              <span>{language === 'TA' ? 'மக்களுக்கான இலவச சமூக சேவை' : '100% Free Non-Profit Initiative'}</span>
-            </div>
-            <h3 className="text-xl sm:text-3xl font-serif font-black tracking-tight text-white leading-tight">
-              {language === 'TA' ? 'முற்றிலும் இலவச வரன் பதிவு' : '100% Free Matrimonial Registration'}
-            </h3>
-            <p className="text-xs sm:text-sm text-rose-100/90 max-w-lg leading-relaxed">
-              {language === 'TA'
-                ? 'எந்தவித கட்டணமும் அல்லது உறுப்பினர் கட்டணமும் இன்றி அனைத்து தமிழ் சமூக மக்களுக்கும் உதவும் உன்னத நோக்கில் உருவாக்கப்பட்ட இலவச மேட்ரிமோனி தளம்.'
-                : 'Built purely as a community social service to help families find compatible life partners with zero fees and no charges across all Tamil communities.'}
-            </p>
-          </div>
-
-          <div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 sm:p-5 rounded-2xl text-center shrink-0 w-full sm:w-auto">
-            <span className="text-[11px] sm:text-xs text-rose-200 uppercase tracking-widest font-bold">Registration Fee</span>
-            <div className="text-3xl sm:text-4xl font-extrabold text-[#D4AF37] font-serif my-1">
-              ₹0 (FREE)
-            </div>
-            <span className="text-[11px] text-white/90">
-              {language === 'TA' ? 'எப்போதும் இலவசம்' : 'Zero Hidden Charges'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. PROFILE SUMMARY REVIEW */}
+      {/* PROFILE SUMMARY REVIEW */}
       <div className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-primary/15 shadow-sm space-y-4 sm:space-y-6">
         <div className="flex items-center justify-between border-b border-primary/10 pb-3 sm:pb-4 gap-2">
           <div>
             <h3 className="text-base sm:text-xl font-black text-primary font-serif">
-              {language === 'TA' ? 'சுயவிவர சுருக்கம் (Profile Summary Review)' : 'Review Your Details'}
+              {language === 'TA' ? 'வரன் விவர சுருக்கம்' : 'Review Your Details'}
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
               {language === 'TA' ? 'சமர்ப்பிப்பதற்கு முன் உங்கள் விவரங்களை சரிபார்க்கவும்' : 'Please check your submitted details before final confirmation'}
@@ -160,7 +137,7 @@ export function Step4Payment({
               {language === 'TA' ? 'முழு பெயர் & பாலினம்' : 'Name & Gender'}
             </span>
             <p className="font-bold text-gray-900 text-sm">
-              {initialData?.fullName || 'Not specified'} ({initialData?.gender === 'FEMALE' ? 'மணமகள்' : 'மணமகன்'})
+              {initialData?.fullName || 'Not specified'} ({initialData?.gender === 'FEMALE' ? 'மணமகள்' : initialData?.gender === 'TRANSGENDER' ? 'திருநங்கை / திருநம்பி' : 'மணமகன்'})
             </p>
           </div>
 
@@ -178,8 +155,8 @@ export function Step4Payment({
             </p>
             <p className="text-[10px] text-amber-900/80 font-medium mt-1">
               {language === 'TA'
-                ? 'இந்த எண்ணே உங்கள் சுயவிவரக் கணக்கின் முதன்மை அடையாளமாகும்.'
-                : 'This number is your profile account key.'}
+                ? 'இந்த எண்ணே உங்கள் தனிவிவரத்தின் முதன்மை அடையாளமாகும்.'
+                : 'This number is your Thanivivaram account key.'}
             </p>
           </div>
 
@@ -261,7 +238,7 @@ export function Step4Payment({
       {showSuccessModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3.5 sm:p-4 animate-in fade-in duration-300">
           <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-10 max-w-md w-full shadow-2xl border-2 border-[#D4AF37]/50 text-center space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden">
-            
+
             <div className="h-2.5 w-full bg-gradient-to-r from-primary via-[#D4AF37] to-primary absolute top-0 inset-x-0"></div>
 
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-100 border-4 border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-md">
@@ -286,7 +263,7 @@ export function Step4Payment({
             {/* Reference ID Card */}
             <div className="bg-[#FFFDF9] border border-primary/20 rounded-2xl p-4">
               <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
-                {language === 'TA' ? 'பதிவு குறிப்பு எண் (Reference ID)' : 'Registration Reference ID'}
+                {language === 'TA' ? 'பதிவு குறிப்பு எண்' : 'Registration Reference ID'}
               </span>
               <p className="text-xl sm:text-2xl font-mono font-black text-primary mt-0.5 tracking-wider">
                 {refId}
@@ -300,7 +277,7 @@ export function Step4Payment({
                 onClick={() => onComplete(createdProfile)}
                 className="w-full bg-primary hover:bg-primary-light text-white py-3.5 px-6 rounded-full font-extrabold text-sm sm:text-base shadow-lg transition-all cursor-pointer hover:scale-[1.01] flex items-center justify-center gap-2 border-2 border-[#D4AF37]"
               >
-                <span>{language === 'TA' ? 'பயோடேட்டாவைக் காண்க (View Biodata) →' : 'View Akshayam Biodata →'}</span>
+                <span>{language === 'TA' ? 'பயோடேட்டாவைக் காண்க →' : 'View Akshayam Biodata →'}</span>
               </button>
 
               <button
@@ -311,18 +288,19 @@ export function Step4Payment({
                 className="w-full bg-[#FFFDF9] hover:bg-gray-100 text-primary border-2 border-primary/30 py-3 px-6 rounded-full font-extrabold text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <User className="w-4 h-4 text-[#D4AF37]" />
-                <span>{language === 'TA' ? 'எனது சுயவிவரக் கணக்கு (My Profile Dashboard)' : 'Go to My Profile Dashboard'}</span>
+                <span>{language === 'TA' ? 'எனது தனிவிவரம்' : 'Go to My Profile Dashboard'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   localStorage.removeItem('namma_matrimony_draft');
+                  localStorage.removeItem('namma_matrimony_completed_steps');
                   window.location.href = '/register?new=true';
                 }}
                 className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 py-2.5 px-4 rounded-full font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <span>+ {language === 'TA' ? 'மற்றொரு வரன் பதிவு செய்க (Register Another Candidate)' : 'Register Another Bride/Groom'}</span>
+                <span>+ {language === 'TA' ? 'மற்றொரு வரன் பதிவு செய்க' : 'Register Another Bride/Groom'}</span>
               </button>
 
               <a
