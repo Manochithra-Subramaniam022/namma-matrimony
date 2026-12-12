@@ -121,11 +121,23 @@ export function createOrUpdateRequest(params: {
 
   if (existingIdx >= 0) {
     const existing = all[existingIdx];
+    const mergedType: 'PHONE' | 'PHOTO' | 'BOTH' =
+      existing.requestType === 'BOTH' ||
+      params.requestType === 'BOTH' ||
+      (existing.requestType && params.requestType && existing.requestType !== params.requestType)
+        ? 'BOTH'
+        : (params.requestType || existing.requestType);
+
     const updated: DataRequestItem = {
       ...existing,
-      requestType: params.requestType || existing.requestType,
+      targetDisplayId: params.targetDisplayId || existing.targetDisplayId,
+      targetName: params.targetName || existing.targetName,
+      targetMobile: params.targetMobile || existing.targetMobile,
+      requesterName: params.requesterName || existing.requesterName,
+      requesterDisplayId: params.requesterDisplayId || existing.requesterDisplayId,
+      requestType: mergedType,
       note: params.note !== undefined ? params.note : existing.note,
-      status: existing.status === 'REJECTED' ? 'PENDING' : existing.status,
+      status: existing.status === 'REJECTED' || mergedType !== existing.requestType ? 'PENDING' : existing.status,
       updatedAt: now,
     };
     all[existingIdx] = updated;

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
+import { applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +26,9 @@ export async function GET(req: NextRequest) {
     const rasi = searchParams.get('rasi');
     const nakshatra = searchParams.get('nakshatra');
     const search = searchParams.get('search');
+    const viewerCaste = searchParams.get('viewerCaste')?.trim() || '';
+    const viewerCasteMode = (searchParams.get('viewerCasteMode') || 'ALL_CASTE').toUpperCase();
+    const userMobileParam = (searchParams.get('userMobile') || '').replace(/\D/g, '').slice(-10);
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 50;
 
     // Start with active profiles
@@ -45,17 +50,27 @@ export async function GET(req: NextRequest) {
       query = query.eq('gender', targetGender);
     }
 
-    // Execute query ordered by approved profiles first, then latest
+    // Fetch profiles ordered by latest first (filtering APPROVED after status overrides are applied)
     const { data: rawProfiles, error } = await query
       .order('id', { ascending: false })
-      .limit(limit * 2);
+      .limit(Math.max(limit * 5, 250));
 
     if (error) {
       console.error('API /api/profiles query error:', error);
       return NextResponse.json({ success: false, error: error.message, profiles: [] }, { status: 500 });
     }
 
-    const profiles = rawProfiles || [];
+    const profiles = (rawProfiles || [])
+      .filter(
+        (p: any) =>
+          !(
+            p.rejectedReason === '__DELETED_BY_ADMIN__' ||
+            p.jathagamData?.deletedByAdmin === true ||
+            isProfileMarkedDeleted(p.id, p.displayId)
+          )
+      )
+      .map((p: any) => applyProfileStatusOverride(p))
+      .filter((p: any) => p.status === 'APPROVED');
 
     // Enrich each profile with Family, Expectations, Sibling, and Education data
     const enriched = await Promise.all(
@@ -200,6 +215,15 @@ export async function GET(req: NextRequest) {
     // Apply in-memory filtering for flexible matching
     let filtered = enriched;
 
+    // 0. Exclude profiles created by the logged-in viewer themselves
+    if (userMobileParam.length >= 10) {
+      filtered = filtered.filter((p) => {
+        const createdMob = String(p.profileCreatedBy || '').replace(/\D/g, '').slice(-10);
+        const contactMob = String(p.userContact?.mobile || '').replace(/\D/g, '').slice(-10);
+        return createdMob !== userMobileParam && contactMob !== userMobileParam;
+      });
+    }
+
     // 1. Age Range
     if (minAge !== null && !isNaN(minAge)) {
       filtered = filtered.filter((p) => (p.age ? p.age >= minAge : true));
@@ -311,7 +335,46 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 7. General search term
+    // 7. Registrant Caste Visibility & Viewer Caste Mode ("show as per registrants interest")
+    const castesMatch = (a?: string | null, b?: string | null) => {
+      if (!a || !b) return false;
+      const ca = a.trim().toLowerCase();
+      const cb = b.trim().toLowerCase();
+      return ca === cb || ca.includes(cb) || cb.includes(ca);
+    };
+
+    if (viewerCaste) {
+      filtered = filtered.filter((p) => {
+        const vis = (p.jathagamData?.casteVisibility || 'MY_CASTE').toUpperCase();
+        const allowedList: string[] = Array.isArray(p.jathagamData?.visibleToCastes)
+          ? p.jathagamData.visibleToCastes
+          : [];
+
+        // Check registrant's visibility interest first
+        let allowedForViewer = false;
+        if (vis === 'ALL_CASTE') {
+          allowedForViewer = true;
+        } else if (vis === 'SELECTIVE_CASTE') {
+          allowedForViewer =
+            castesMatch(p.caste, viewerCaste) ||
+            allowedList.some((c) => castesMatch(c, viewerCaste));
+        } else {
+          // Default: MY_CASTE (Show to my caste only)
+          allowedForViewer = castesMatch(p.caste, viewerCaste);
+        }
+
+        if (!allowedForViewer) return false;
+
+        // If viewer explicitly chose "View my caste only", restrict to viewer's own caste
+        if (viewerCasteMode === 'MY_CASTE') {
+          return castesMatch(p.caste, viewerCaste);
+        }
+
+        return true;
+      });
+    }
+
+    // 8. General search term
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
       filtered = filtered.filter((p) => {
@@ -331,6 +394,8 @@ export async function GET(req: NextRequest) {
         : p.photoUrl;
       return {
         ...p,
+        casteVisibility: p.jathagamData?.casteVisibility || 'MY_CASTE',
+        visibleToCastes: Array.isArray(p.jathagamData?.visibleToCastes) ? p.jathagamData.visibleToCastes : [],
         photoUrl,
       };
     });

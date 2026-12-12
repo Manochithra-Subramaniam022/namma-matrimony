@@ -60,11 +60,29 @@ export default function AkshayamProfileView({
   const [isDataRequestModalOpen, setIsDataRequestModalOpen] = useState(false);
   const [requestModalType, setRequestModalType] = useState<'PHONE' | 'PHOTO' | 'BOTH'>('BOTH');
   const [dataRequestStatus, setDataRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
+  const [photoRequestStatus, setPhotoRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
+  const [phoneRequestStatus, setPhoneRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
 
   // Check data request status
   React.useEffect(() => {
+    setDataRequestStatus('NONE');
+    setPhotoRequestStatus('NONE');
+    setPhoneRequestStatus('NONE');
+
     const targetDisplay = profile?.registrationId || profile?.displayId || profile?.refId || '';
     const targetId = profile?.id || '';
+
+    const applyMatch = (match: any) => {
+      if (!match || !match.status) return;
+      setDataRequestStatus(match.status);
+      const rType = String(match.requestType || 'BOTH').toUpperCase();
+      if (rType === 'PHOTO' || rType === 'BOTH') {
+        setPhotoRequestStatus(match.status);
+      }
+      if (rType === 'PHONE' || rType === 'BOTH') {
+        setPhoneRequestStatus(match.status);
+      }
+    };
 
     try {
       const savedStr = typeof window !== 'undefined' ? localStorage.getItem('namma_sent_requests') : null;
@@ -76,13 +94,17 @@ export default function AkshayamProfileView({
               (targetId && r.targetProfileId === targetId) ||
               (targetDisplay && r.targetDisplayId?.toLowerCase() === targetDisplay.toLowerCase())
           );
-          if (match && match.status) {
-            setDataRequestStatus(match.status);
-          }
+          if (match) applyMatch(match);
         }
       }
 
-      const userMob = typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') : null;
+      let userMob = typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') : null;
+      if (!userMob && typeof window !== 'undefined') {
+        try {
+          const uStr = localStorage.getItem('namma_thanivivaram_user');
+          if (uStr) userMob = JSON.parse(uStr)?.mobile || null;
+        } catch { }
+      }
       if (userMob) {
         fetch(`/api/requests/data?requesterMobile=${encodeURIComponent(userMob)}`)
           .then((r) => r.json())
@@ -93,9 +115,7 @@ export default function AkshayamProfileView({
                   (targetId && r.targetProfileId === targetId) ||
                   (targetDisplay && r.targetDisplayId?.toLowerCase() === targetDisplay.toLowerCase())
               );
-              if (match && match.status) {
-                setDataRequestStatus(match.status);
-              }
+              if (match) applyMatch(match);
             }
           })
           .catch(() => { });
@@ -676,7 +696,7 @@ export default function AkshayamProfileView({
 
   // Contact & Privacy Details
   const rawMobile = profile?.userContact?.mobile || profile?.whatsappNumber || profile?.primaryMobile || profile?.profileCreatedBy || '';
-  const isAccessGranted = dataRequestStatus === 'ACCEPTED';
+  const isAccessGranted = phoneRequestStatus === 'ACCEPTED' || dataRequestStatus === 'ACCEPTED';
   const primaryMobile = (isMobileHidden && !isAccessGranted) && rawMobile
     ? `${rawMobile.slice(0, 3)}****${rawMobile.slice(-2)} (பாதுகாக்கப்பட்டது)`
     : rawMobile || null;
@@ -793,14 +813,14 @@ export default function AkshayamProfileView({
           const doshamPrint = cleanDList.length === 0
             ? 'சுத்த ஜாதகம் (தோஷமில்லை)'
             : cleanDList.map((d: any) => {
-                const s = String(d).toUpperCase();
-                if (s === 'SEVVAI') return 'செவ்வாய் தோஷம்';
-                if (s === 'RAHU_KETHU' || s === 'RAGU_KETHU') return 'ராகு - கேது தோஷம்';
-                if (s === 'SEVVAI_RAHU_KETHU') return 'செவ்வாய் & ராகு-கேது';
-                if (s === 'NAGA') return 'நாக தோஷம்';
-                if (s === 'OTHER') return 'இதர தோஷங்கள்';
-                return d;
-              }).join(', ');
+              const s = String(d).toUpperCase();
+              if (s === 'SEVVAI') return 'செவ்வாய் தோஷம்';
+              if (s === 'RAHU_KETHU' || s === 'RAGU_KETHU') return 'ராகு - கேது தோஷம்';
+              if (s === 'SEVVAI_RAHU_KETHU') return 'செவ்வாய் & ராகு-கேது';
+              if (s === 'NAGA') return 'நாக தோஷம்';
+              if (s === 'OTHER') return 'இதர தோஷங்கள்';
+              return d;
+            }).join(', ');
 
           const koottamText = profile?.koottam || profile?.kootam || '';
           const casteKulam = [profile?.caste, koottamText && !koottamText.includes('Discuss') ? koottamText : ''].filter(Boolean).join(' / ');
@@ -990,7 +1010,7 @@ export default function AkshayamProfileView({
                   ? (language === 'TA' ? 'அனுமதிக்கப்பட்டது' : 'Access Granted')
                   : dataRequestStatus === 'PENDING'
                     ? (language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested')
-                    : (language === 'TA' ? 'தகவல் கோரவும்' : 'Request Data')}
+                    : (language === 'TA' ? 'அனுமதி கோரவும்' : 'Request Access')}
               </span>
             </button>
           </div>
@@ -1091,12 +1111,12 @@ export default function AkshayamProfileView({
 
               {/* Photo Access Request Button */}
               <div className="mt-2 text-center no-print">
-                {dataRequestStatus === 'ACCEPTED' ? (
+                {photoRequestStatus === 'ACCEPTED' ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300 px-2.5 py-1 rounded-full shadow-2xs">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{language === 'TA' ? 'புகைப்படம் திறக்கப்பட்டது' : 'Photo Unlocked'}</span>
                   </span>
-                ) : dataRequestStatus === 'PENDING' ? (
+                ) : photoRequestStatus === 'PENDING' ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-full shadow-2xs">
                     <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
                     <span>{language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested'}</span>
@@ -2010,7 +2030,7 @@ export default function AkshayamProfileView({
                 )}
 
                 {/* Request Contact Button if Hidden */}
-                {isMobileHidden && dataRequestStatus !== 'ACCEPTED' && (
+                {isMobileHidden && phoneRequestStatus !== 'ACCEPTED' && (
                   <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
                     <div className="flex items-center gap-2">
                       <Lock className="w-4 h-4 text-amber-700 shrink-0" />
@@ -2030,14 +2050,14 @@ export default function AkshayamProfileView({
                         setRequestModalType('PHONE');
                         setIsDataRequestModalOpen(true);
                       }}
-                      className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${dataRequestStatus === 'PENDING'
+                      className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${phoneRequestStatus === 'PENDING'
                         ? 'bg-amber-600 text-white cursor-default'
                         : 'bg-primary hover:bg-primary-light text-white'
                         }`}
                     >
                       <Phone className="w-3.5 h-3.5" />
                       <span>
-                        {dataRequestStatus === 'PENDING'
+                        {phoneRequestStatus === 'PENDING'
                           ? (language === 'TA' ? 'அனுமதி கோரப்பட்டுள்ளது (Pending)' : 'Requested (Pending)')
                           : (language === 'TA' ? 'தொடர்பு எண் கோரவும்' : 'Request Phone Number')}
                       </span>
@@ -2045,7 +2065,7 @@ export default function AkshayamProfileView({
                   </div>
                 )}
 
-                {dataRequestStatus === 'ACCEPTED' && (
+                {phoneRequestStatus === 'ACCEPTED' && (
                   <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center gap-2 text-xs text-emerald-800 font-bold no-print">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>
@@ -2294,6 +2314,9 @@ export default function AkshayamProfileView({
         language={language}
         onRequestSent={(newReq) => {
           setDataRequestStatus(newReq.status);
+          const rType = String(newReq.requestType || 'BOTH').toUpperCase();
+          if (rType === 'PHOTO' || rType === 'BOTH') setPhotoRequestStatus(newReq.status);
+          if (rType === 'PHONE' || rType === 'BOTH') setPhoneRequestStatus(newReq.status);
         }}
       />
 

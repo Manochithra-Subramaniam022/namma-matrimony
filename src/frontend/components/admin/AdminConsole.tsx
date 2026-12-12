@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { AdminProfilesListSkeleton } from '@/frontend/components/SkeletonLoaders';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -76,6 +77,20 @@ export default function AdminConsole() {
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [adminActiveTab, setAdminActiveTab] = useState<'PROFILES' | 'CASTE_KOOTTAM' | 'USER_ACCOUNTS'>('PROFILES');
   const [userAccountSearch, setUserAccountSearch] = useState('');
+
+  // Admin Security & Extra Admin IDs + User Password Reset state
+  const [showAdminSecurityModal, setShowAdminSecurityModal] = useState(false);
+  const [adminAccountsList, setAdminAccountsList] = useState<Array<{ username: string; isDefault: boolean }>>([]);
+  const [selectedAdminTarget, setSelectedAdminTarget] = useState('');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [extraAdminUsername, setExtraAdminUsername] = useState('');
+  const [extraAdminPassword, setExtraAdminPassword] = useState('');
+  const [isSavingSecurity, setIsSavingSecurity] = useState(false);
+
+  const [userPasswordTarget, setUserPasswordTarget] = useState<{ username: string; mobile: string } | null>(null);
+  const [userNewPassword, setUserNewPassword] = useState('');
+  const [isSavingUserPassword, setIsSavingUserPassword] = useState(false);
 
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -503,7 +518,10 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
 
       const data = await res.json();
       if (data.success) {
-        setProfiles((prev) => prev.filter((p) => (p.id || p.displayId) !== targetId));
+        setProfiles((prev) => prev.filter((p) => {
+          const pId = p.id || p.displayId || '';
+          return !targetId || pId !== targetId;
+        }));
         setStats((prev) => {
           const oldStatus = candidateToDelete.status || 'PENDING';
           const next = { ...prev, total: Math.max(0, prev.total - 1) };
@@ -527,6 +545,146 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
     } finally {
       setActionInProgressId(null);
       setCandidateToDelete(null);
+    }
+  };
+
+  // 4.5 Admin Security & User Password Handlers
+  const loadAdminAccounts = async () => {
+    try {
+      const res = await fetch('/api/admin/auth?list=true', { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.accounts)) {
+        setAdminAccountsList(data.accounts);
+        if (!selectedAdminTarget && data.accounts.length > 0) {
+          setSelectedAdminTarget(data.accounts[0].username);
+        }
+      }
+    } catch { }
+  };
+
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminNewPassword.trim().length < 4) {
+      showToast(language === 'TA' ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் தேவை' : 'Password must be at least 4 characters', 'error');
+      return;
+    }
+    if (adminNewPassword !== adminConfirmPassword) {
+      showToast(language === 'TA' ? 'கடவுச்சொற்கள் பொருந்தவில்லை' : 'Passwords do not match', 'error');
+      return;
+    }
+    setIsSavingSecurity(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          action: 'change_password',
+          targetUsername: selectedAdminTarget || undefined,
+          newPassword: adminNewPassword.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.accounts)) setAdminAccountsList(data.accounts);
+        setAdminNewPassword('');
+        setAdminConfirmPassword('');
+        showToast(language === 'TA' ? 'நிர்வாகக் கடவுச்சொல் மாற்றப்பட்டது' : 'Admin password updated');
+      } else {
+        showToast(data.error || 'Failed to update password', 'error');
+      }
+    } catch {
+      showToast('Server error', 'error');
+    } finally {
+      setIsSavingSecurity(false);
+    }
+  };
+
+  const handleCreateExtraAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (extraAdminUsername.trim().length < 3 || extraAdminPassword.trim().length < 4) {
+      showToast(language === 'TA' ? 'சரியான நிர்வாக ID (3+) மற்றும் கடவுச்சொல் (4+) தேவை' : 'Valid Admin ID (3+) and Password (4+) required', 'error');
+      return;
+    }
+    setIsSavingSecurity(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          action: 'create_admin',
+          newUsername: extraAdminUsername.trim(),
+          newPassword: extraAdminPassword.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.accounts)) setAdminAccountsList(data.accounts);
+        setExtraAdminUsername('');
+        setExtraAdminPassword('');
+        showToast(language === 'TA' ? 'புதிய நிர்வாக ID உருவாக்கப்பட்டது' : 'Extra Admin ID created');
+      } else {
+        showToast(data.error || 'Failed to create Admin ID', 'error');
+      }
+    } catch {
+      showToast('Server error', 'error');
+    } finally {
+      setIsSavingSecurity(false);
+    }
+  };
+
+  const handleDeleteExtraAdmin = async (targetUser: string) => {
+    setIsSavingSecurity(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ action: 'delete_admin', targetUsername: targetUser }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.accounts)) setAdminAccountsList(data.accounts);
+        showToast(language === 'TA' ? 'நிர்வாக ID நீக்கப்பட்டது' : 'Admin ID deleted');
+      } else {
+        showToast(data.error || 'Failed to delete Admin ID', 'error');
+      }
+    } catch {
+      showToast('Server error', 'error');
+    } finally {
+      setIsSavingSecurity(false);
+    }
+  };
+
+  const handleSaveUserPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userPasswordTarget) return;
+    if (userNewPassword.trim().length < 4) {
+      showToast(language === 'TA' ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் தேவை' : 'Password must be at least 4 characters', 'error');
+      return;
+    }
+    setIsSavingUserPassword(true);
+    try {
+      const res = await fetch('/api/user/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          action: 'admin_reset_password',
+          mobile: userPasswordTarget.mobile,
+          username: userPasswordTarget.username,
+          newPassword: userNewPassword.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(language === 'TA' ? `${userPasswordTarget.username} கடவுச்சொல் மாற்றப்பட்டது` : `Password updated for ${userPasswordTarget.username}`);
+        setUserPasswordTarget(null);
+        setUserNewPassword('');
+      } else {
+        showToast(data.error || 'Failed to update user password', 'error');
+      }
+    } catch {
+      showToast('Server error', 'error');
+    } finally {
+      setIsSavingUserPassword(false);
     }
   };
 
@@ -718,6 +876,20 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
               <span>{language === 'TA' ? 'English' : 'தமிழ்'}</span>
             </button>
 
+            {/* Admin Password & Extra ID Button */}
+            <button
+              type="button"
+              onClick={() => {
+                loadAdminAccounts();
+                setShowAdminSecurityModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900 transition-all cursor-pointer shadow-2xs"
+              title={language === 'TA' ? 'நிர்வாகக் கடவுச்சொல் & கூடுதல் ID' : 'Admin Password & Extra ID'}
+            >
+              <Lock className="w-3.5 h-3.5 text-primary" />
+              <span className="hidden md:inline">{language === 'TA' ? 'கடவுச்சொல் / ID' : 'Admin ID / Password'}</span>
+            </button>
+
             {/* Logout Button */}
             <button
               type="button"
@@ -778,7 +950,7 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
               }`}
             >
               <Users className="w-4 h-4 text-primary" />
-              <span>{language === 'TA' ? 'தனிவிவரக் கணக்குகள்' : 'Thanivivaram Accounts'}</span>
+              <span>{language === 'TA' ? 'பதிவாளர் விவரக் கணக்குகள்' : 'Pathivalar Vivara Kanakugal'}</span>
               <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                 adminActiveTab === 'USER_ACCOUNTS' ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
               }`}>
@@ -796,7 +968,7 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
               <div>
                 <h2 className="text-lg sm:text-xl font-black text-primary font-serif flex items-center gap-2">
                   <Users className="w-5 h-5 text-[#D4AF37]" />
-                  <span>{language === 'TA' ? 'தனிவிவரக் கணக்குகள் & பதிவு செய்த வரன்கள்' : 'Thanivivaram Accounts & Registered Profiles'}</span>
+                  <span>{language === 'TA' ? 'பதிவாளர் விவரக் கணக்குகள் & பதிவு செய்த வரன்கள்' : 'Pathivalar Vivara Kanakugal & Registered Profiles'}</span>
                 </h2>
               </div>
               <div className="relative w-full sm:w-80">
@@ -828,9 +1000,22 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
                         {acc.email && <p className="text-xs text-gray-500 truncate">{acc.email}</p>}
                       </div>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black shrink-0">
-                      {acc.profiles.length} {language === 'TA' ? 'வரன்கள்' : 'Profiles'}
-                    </span>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black">
+                        {acc.profiles.length} {language === 'TA' ? 'வரன்கள்' : 'Profiles'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserNewPassword('');
+                          setUserPasswordTarget({ username: acc.username, mobile: acc.mobile });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold transition-all cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>{language === 'TA' ? 'கடவுச்சொல் மாற்று' : 'Change Password'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -1045,15 +1230,7 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
 
         {/* 4. PROFILES LIST */}
         {isLoading ? (
-          <div className="bg-white rounded-3xl border border-primary/15 p-12 text-center space-y-3 shadow-xs">
-            <RefreshCw className="w-8 h-8 text-primary animate-spin mx-auto" />
-            <h3 className="text-sm sm:text-base font-bold text-primary font-serif">
-              {language === 'TA' ? 'வரன் பதிவுகள் தரவுத்தளத்திலிருந்து ஏற்றப்படுகின்றன...' : 'Loading Candidate Registrations...'}
-            </h3>
-            <p className="text-xs text-gray-400">
-              {language === 'TA' ? 'தயவுசெய்து சில வினாடிகள் காத்திருக்கவும்' : 'Please wait a few seconds'}
-            </p>
-          </div>
+          <AdminProfilesListSkeleton count={4} />
         ) : errorMsg ? (
           <div className="bg-rose-50 border-2 border-rose-200 rounded-3xl p-8 text-center space-y-3 text-rose-800">
             <AlertCircle className="w-10 h-10 text-rose-600 mx-auto" />
@@ -1128,7 +1305,9 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
                 return (
                   <div
                     key={cKey}
-                    className={`bg-white rounded-2xl sm:rounded-3xl border-2 shadow-xs transition-all overflow-hidden ${
+                    className={`relative bg-white rounded-2xl sm:rounded-3xl border-2 shadow-xs transition-all ${
+                      openActionCardId === cKey ? 'z-40' : 'z-0'
+                    } ${
                       isPending
                         ? 'border-amber-300 ring-1 ring-amber-100'
                         : isApproved
@@ -1333,7 +1512,7 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
                           </button>
 
                           {openActionCardId === cKey && (
-                            <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-primary/20 shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                            <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-primary/20 shadow-2xl p-1.5 z-50 space-y-1 animate-in fade-in zoom-in-95 duration-150">
                               {!isApproved && (
                                 <button
                                   type="button"
@@ -2169,7 +2348,183 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
         </div>
       )}
 
-      {/* 9. FLOATING TOAST NOTIFICATION */}
+      {/* 9. MODAL: ADMIN SECURITY (CHANGE PASSWORD & CREATE EXTRA ADMIN ID) */}
+      {showAdminSecurityModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-2 border-[#D4AF37]/40 space-y-5 my-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-base sm:text-lg font-black text-primary font-serif flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+                <span>{language === 'TA' ? 'நிர்வாகக் கடவுச்சொல் & கூடுதல் ID' : 'Admin Password & Extra ID'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAdminSecurityModal(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Section 1: Change Admin Password */}
+            <form onSubmit={handleChangeAdminPassword} className="space-y-3 bg-[#FFFDF9] p-4 rounded-2xl border border-primary/15">
+              <h4 className="text-xs font-black text-primary uppercase tracking-wide">
+                {language === 'TA' ? '1. நிர்வாகக் கடவுச்சொல்லை மாற்று' : '1. Change Admin Password'}
+              </h4>
+              {adminAccountsList.length > 0 && (
+                <select
+                  value={selectedAdminTarget}
+                  onChange={(e) => setSelectedAdminTarget(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-bold text-gray-900 focus:border-primary focus:outline-none"
+                >
+                  {adminAccountsList.map((a) => (
+                    <option key={a.username} value={a.username}>
+                      {a.username} {a.isDefault ? '(Primary)' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="password"
+                  value={adminNewPassword}
+                  onChange={(e) => setAdminNewPassword(e.target.value)}
+                  placeholder={language === 'TA' ? 'புதிய கடவுச்சொல்' : 'New Password'}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                  required
+                />
+                <input
+                  type="password"
+                  value={adminConfirmPassword}
+                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                  placeholder={language === 'TA' ? 'உறுதிப்படுத்து' : 'Confirm Password'}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingSecurity}
+                className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-light text-white text-xs sm:text-sm font-black shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {language === 'TA' ? 'கடவுச்சொல்லைச் சேமி' : 'Save Admin Password'}
+              </button>
+            </form>
+
+            {/* Section 2: Create Extra Admin ID with Password */}
+            <form onSubmit={handleCreateExtraAdmin} className="space-y-3 bg-[#FFFDF9] p-4 rounded-2xl border border-primary/15">
+              <h4 className="text-xs font-black text-primary uppercase tracking-wide">
+                {language === 'TA' ? '2. கூடுதல் நிர்வாக ID & கடவுச்சொல் உருவாக்கு' : '2. Create Extra Admin ID with Password'}
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={extraAdminUsername}
+                  onChange={(e) => setExtraAdminUsername(e.target.value)}
+                  placeholder={language === 'TA' ? 'புதிய நிர்வாக ID' : 'New Admin ID'}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                  required
+                />
+                <input
+                  type="password"
+                  value={extraAdminPassword}
+                  onChange={(e) => setExtraAdminPassword(e.target.value)}
+                  placeholder={language === 'TA' ? 'கடவுச்சொல்' : 'Password'}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingSecurity}
+                className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {language === 'TA' ? 'புதிய நிர்வாக ID உருவாக்கு' : 'Create Extra Admin ID'}
+              </button>
+
+              {adminAccountsList.length > 0 && (
+                <div className="pt-2 border-t border-gray-200 space-y-1.5">
+                  <span className="text-[11px] font-bold text-gray-500">
+                    {language === 'TA' ? 'உள்ள நிர்வாக ID-கள்:' : 'Active Admin IDs:'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {adminAccountsList.map((a) => (
+                      <span
+                        key={a.username}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-xs font-bold text-gray-800"
+                      >
+                        <span>{a.username}</span>
+                        {!a.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExtraAdmin(a.username)}
+                            className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                            title="Delete"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 10. MODAL: CHANGE USER PASSWORD */}
+      {userPasswordTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <form onSubmit={handleSaveUserPassword} className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border-2 border-primary/20 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+              <h3 className="text-base font-black text-primary font-serif flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#D4AF37]" />
+                <span>{language === 'TA' ? 'பயனர் கடவுச்சொல் மாற்று' : 'Change User Password'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setUserPasswordTarget(null)}
+                className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-gray-600 space-y-0.5">
+              <div className="font-bold text-gray-900">{userPasswordTarget.username}</div>
+              <div className="font-mono">+91 {userPasswordTarget.mobile}</div>
+            </div>
+            <input
+              type="password"
+              value={userNewPassword}
+              onChange={(e) => setUserNewPassword(e.target.value)}
+              placeholder={language === 'TA' ? 'புதிய கடவுச்சொல் (குறைந்தது 4 எழுத்து)' : 'New Password (min 4 chars)'}
+              className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-sm font-medium text-gray-900 focus:border-primary focus:bg-white focus:outline-none"
+              required
+              autoFocus
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setUserPasswordTarget(null)}
+                className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-bold text-xs cursor-pointer"
+              >
+                {language === 'TA' ? 'ரத்து' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingUserPassword}
+                className="flex-1 py-2.5 rounded-full bg-primary hover:bg-primary-light text-white font-bold text-xs cursor-pointer disabled:opacity-60"
+              >
+                {isSavingUserPassword ? '...' : (language === 'TA' ? 'சேமி' : 'Save Password')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 11. FLOATING TOAST NOTIFICATION */}
       {toastMsg && (
         <div
           className={`fixed bottom-6 right-6 z-50 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-bold border animate-in slide-in-from-bottom duration-300 ${

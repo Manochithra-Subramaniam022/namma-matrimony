@@ -1,18 +1,93 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { getProfilesByMobile } from '@/backend/actions/registration';
+import { verifyAdminRequest } from '@/backend/auth/adminAuth';
+import { getUserOverride, saveUserOverride } from '@/backend/data/userAccountsStore';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action = 'login', identifier, mobile, username, password } = body || {};
+    const { action = 'login', identifier, mobile, username, password, newPassword } = body || {};
 
-    if (action === 'update_username') {
+    if (action === 'admin_reset_password') {
+      if (!verifyAdminRequest(req)) {
+        return NextResponse.json({ success: false, error: 'Unauthorized: Admin required' }, { status: 401 });
+      }
+      const cleanMobile = (mobile || identifier || '').replace(/\D/g, '').slice(-10);
+      const cleanUsername = (username || '').trim();
+      const pass = (newPassword || password || '').trim();
+
+      if (pass.length < 4) {
+        return NextResponse.json({
+          success: false,
+          error: 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் இருக்க வேண்டும்',
+        }, { status: 400 });
+      }
+
+      let targetUser: any = null;
+      if (cleanMobile) {
+        const { data: uByMob } = await supabase
+          .from('User')
+          .select('id, mobile_no, userid')
+          .or(`mobile_no.eq.${cleanMobile},mobile_no.ilike.%${cleanMobile}%`)
+          .maybeSingle();
+        targetUser = uByMob;
+      }
+      if (!targetUser && cleanUsername) {
+        const { data: uById } = await supabase
+          .from('User')
+          .select('id, mobile_no, userid')
+          .eq('userid', cleanUsername)
+          .maybeSingle();
+        targetUser = uById;
+      }
+
+      if (targetUser) {
+        const updateFields: any = { password: pass, updatedAt: new Date().toISOString() };
+        await supabase
+          .from('User')
+          .update(updateFields)
+          .eq('id', targetUser.id);
+        const effMob = targetUser.mobile_no || cleanMobile;
+        if (effMob) saveUserOverride({ mobile: effMob, password: pass });
+        return NextResponse.json({
+          success: true,
+          message: 'பயனர் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது',
+        });
+      }
+
+      if (cleanMobile) {
+        const { error: insErr } = await supabase.from('User').insert([{
+          id: crypto.randomUUID(),
+          mobile_no: cleanMobile,
+          userid: cleanUsername || cleanMobile,
+          password: pass,
+          email: `${cleanMobile}@nammamatrimony.local`,
+          whatsappProfileDeliveryNumber: cleanMobile,
+          role: 'USER',
+          status: 'ACTIVE',
+          updatedAt: new Date().toISOString(),
+        }]);
+        if (insErr) {
+          return NextResponse.json({ success: false, error: insErr.message }, { status: 500 });
+        }
+        return NextResponse.json({
+          success: true,
+          message: 'பயனர் கடவுச்சொல் வெற்றிகரமாக அமைக்கப்பட்டது',
+        });
+      }
+
+      return NextResponse.json({ success: false, error: 'பயனர் கணக்கு கிடைக்கவில்லை' }, { status: 404 });
+    }
+
+    if (action === 'update_username' || action === 'update_account') {
       const rawMobile = mobile || identifier || '';
       const cleanMobile = rawMobile.replace(/\D/g, '').slice(-10);
+      const oldUsername = (body?.oldUsername || '').trim();
       const newUsername = (username || '').trim();
+      const optionalPass = (newPassword || password || '').trim();
 
       if (!newUsername || newUsername.length < 2) {
         return NextResponse.json({
@@ -20,22 +95,135 @@ export async function POST(req: NextRequest) {
           error: 'பயனர் பெயர் குறைந்தது 2 எழுத்துக்கள் இருக்க வேண்டும்',
         }, { status: 400 });
       }
+      if (optionalPass && optionalPass.length < 4) {
+        return NextResponse.json({
+          success: false,
+          error: 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் இருக்க வேண்டும்',
+        }, { status: 400 });
+      }
 
+      if (!cleanMobile && !oldUsername) {
+        return NextResponse.json({
+          success: false,
+          error: 'கணக்கு அடையாளம் கிடைக்கவில்லை (Missing mobile or user identifier)',
+        }, { status: 400 });
+      }
+
+      // Locate User row reliably by mobile_no (exact or suffix) or previous userid
+      let targetUser: any = null;
       if (cleanMobile) {
-        await supabase
+        const { data: uByMob } = await supabase
           .from('User')
-          .update({ userid: newUsername, updatedAt: new Date().toISOString() })
-          .eq('mobile_no', cleanMobile);
+          .select('id, mobile_no, userid')
+          .or(`mobile_no.eq.${cleanMobile},mobile_no.ilike.%${cleanMobile}%`)
+          .maybeSingle();
+        targetUser = uByMob;
+      }
+      if (!targetUser && oldUsername) {
+        const { data: uById } = await supabase
+          .from('User')
+          .select('id, mobile_no, userid')
+          .eq('userid', oldUsername)
+          .maybeSingle();
+        targetUser = uById;
+      }
+
+      if (targetUser) {
+        const updateFields: any = { userid: newUsername, updatedAt: new Date().toISOString() };
+        if (optionalPass) updateFields.password = optionalPass;
+
+        const { data: updatedUser, error: updErr } = await supabase
+          .from('User')
+          .update(updateFields)
+          .eq('id', targetUser.id)
+          .select('id, mobile_no, userid')
+          .maybeSingle();
+
+        if (updErr && (updErr.message?.includes('unique') || updErr.code === '23505')) {
+          return NextResponse.json({
+            success: false,
+            error: 'இந்தப் பயனர் பெயர் ஏற்கனவே பயன்பாட்டில் உள்ளது. வேறு பெயரைத் தேர்ந்தெடுக்கவும்.',
+          }, { status: 409 });
+        }
+
+        const effMob = updatedUser?.mobile_no || targetUser.mobile_no || cleanMobile;
+        // Persist in server store & Profile jathagamData fallback so RLS on User table never loses edits
+        if (effMob) {
+          saveUserOverride({
+            mobile: effMob,
+            username: newUsername,
+            ...(optionalPass ? { password: optionalPass } : {}),
+          });
+          try {
+            const { data: profs } = await supabase
+              .from('Profile')
+              .select('id, jathagamData')
+              .or(`userId.eq.${targetUser.id},profileCreatedBy.eq.${effMob}`);
+            if (Array.isArray(profs) && profs.length > 0) {
+              await supabase
+                .from('Profile')
+                .update({
+                  jathagamData: {
+                    ...(profs[0].jathagamData && typeof profs[0].jathagamData === 'object' ? profs[0].jathagamData : {}),
+                    accountUsername: newUsername,
+                  },
+                })
+                .eq('id', profs[0].id);
+            }
+          } catch { }
+        }
+
+        return NextResponse.json({
+          success: true,
+          user: {
+            id: updatedUser?.id || targetUser.id,
+            mobile: effMob,
+            username: updatedUser?.userid || newUsername,
+          },
+          message: 'பயனர் பெயர் வெற்றிகரமாக மாற்றப்பட்டது',
+        });
+      } else if (cleanMobile) {
+        // Create User row if user only had Profile records without a User row
+        const newId = crypto.randomUUID();
+        const { data: insertedUser, error: insErr } = await supabase
+          .from('User')
+          .insert([{
+            id: newId,
+            mobile_no: cleanMobile,
+            userid: newUsername,
+            ...(optionalPass ? { password: optionalPass } : {}),
+            email: `${cleanMobile}@nammamatrimony.local`,
+            whatsappProfileDeliveryNumber: cleanMobile,
+            role: 'USER',
+            status: 'ACTIVE',
+            updatedAt: new Date().toISOString(),
+          }])
+          .select('id, mobile_no, userid')
+          .maybeSingle();
+
+        if (insErr || !insertedUser) {
+          console.error('update_username insert fallback error:', insErr);
+          return NextResponse.json({
+            success: false,
+            error: insErr?.message || 'பயனர் பெயரைச் சேமிக்க முடியவில்லை',
+          }, { status: 500 });
+        }
+
+        return NextResponse.json({
+          success: true,
+          user: {
+            id: insertedUser.id,
+            mobile: insertedUser.mobile_no || cleanMobile,
+            username: insertedUser.userid || newUsername,
+          },
+          message: 'பயனர் பெயர் வெற்றிகரமாக மாற்றப்பட்டது',
+        });
       }
 
       return NextResponse.json({
-        success: true,
-        user: {
-          mobile: cleanMobile,
-          username: newUsername,
-        },
-        message: 'பயனர் பெயர் வெற்றிகரமாக மாற்றப்பட்டது',
-      });
+        success: false,
+        error: 'பயனர் கணக்கு கிடைக்கவில்லை',
+      }, { status: 404 });
     }
 
     if (action === 'signup') {
@@ -76,7 +264,7 @@ export async function POST(req: NextRequest) {
         if (existingUser.mobile_no === cleanMobile) {
           return NextResponse.json({
             success: false,
-            error: 'இந்த மொபைல் எண்ணில் ஏற்கனவே தனிவிவர கணக்கு உள்ளது. தயவுசெய்து உள்நுழையவும்.',
+            error: 'இந்த மொபைல் எண்ணில் ஏற்கனவே பதிவாளர் விவர கணக்கு உள்ளது. தயவுசெய்து உள்நுழையவும்.',
           }, { status: 409 });
         }
         return NextResponse.json({
@@ -104,7 +292,7 @@ export async function POST(req: NextRequest) {
         console.error('User signup insert error:', insertErr);
         return NextResponse.json({
           success: false,
-          error: insertErr.message || 'தனிவிவர கணக்கு உருவாக்குவதில் பிழை',
+          error: insertErr.message || 'பதிவாளர் விவர கணக்கு உருவாக்குவதில் பிழை',
         }, { status: 500 });
       }
 
@@ -118,7 +306,7 @@ export async function POST(req: NextRequest) {
           username: cleanUsername,
         },
         profiles,
-        message: 'தனிவிவர கணக்கு வெற்றிகரமாக உருவாக்கப்பட்டது',
+        message: 'பதிவாளர் விவர கணக்கு வெற்றிகரமாக உருவாக்கப்பட்டது',
       });
     }
 
@@ -150,15 +338,30 @@ export async function POST(req: NextRequest) {
       query = query.eq('userid', rawInput);
     }
 
-    const { data: user, error: userError } = await query.maybeSingle();
+    let { data: user, error: userError } = await query.maybeSingle();
+    if (!user && !isMobileFormat) {
+      const ovByUsername = getUserOverride(null, rawInput);
+      if (ovByUsername?.mobile) {
+        const { data: uByOvMob } = await supabase
+          .from('User')
+          .select('*')
+          .or(`mobile_no.eq.${ovByUsername.mobile},mobile_no.ilike.%${ovByUsername.mobile}%`)
+          .maybeSingle();
+        if (uByOvMob) user = uByOvMob;
+      }
+    }
 
     if (userError) {
       console.warn('User auth lookup error:', userError);
     }
 
     if (user) {
+      const effectiveMobile = user.mobile_no || cleanDigits;
+      const override = getUserOverride(effectiveMobile, user.userid);
+      const activePassword = override?.password || user.password;
+
       // If user has a set password, verify it
-      if (user.password && user.password !== cleanPassword) {
+      if (activePassword && activePassword !== cleanPassword) {
         return NextResponse.json({
           success: false,
           error: 'தவறான கடவுச்சொல். தயவுசெய்து மீண்டும் முயற்சிக்கவும்.',
@@ -166,19 +369,20 @@ export async function POST(req: NextRequest) {
       }
 
       // If user had no password set yet, update it with provided password
-      if (!user.password && cleanPassword) {
+      if (!activePassword && cleanPassword) {
         await supabase
           .from('User')
           .update({ password: cleanPassword, updatedAt: new Date().toISOString() })
           .eq('id', user.id);
       }
 
-      const effectiveMobile = user.mobile_no || cleanDigits;
       const profiles = effectiveMobile ? await getProfilesByMobile(effectiveMobile) : [];
       const candidateName = profiles && profiles.length > 0 ? (profiles[0].name || profiles[0].fullName) : null;
-      const resolvedUsername = (user.userid && !user.userid.toLowerCase().startsWith('nm-') && !user.userid.startsWith('ACC-'))
+      const profileAccountUsername = profiles && profiles.length > 0 ? profiles[0]?.jathagamData?.accountUsername : null;
+      const baseUsername = (user.userid && !user.userid.toLowerCase().startsWith('nm-') && !user.userid.startsWith('ACC-'))
         ? user.userid
-        : (candidateName || user.mobile_no || 'பயனர்');
+        : null;
+      const resolvedUsername = override?.username || profileAccountUsername || baseUsername || candidateName || user.mobile_no || 'பயனர்';
 
       return NextResponse.json({
         success: true,
@@ -225,7 +429,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: false,
-      error: 'தனிவிவர கணக்கு கிடைக்கவில்லை. தயவுசெய்து புதிய கணக்கு பதிவு செய்யவும்.',
+      error: 'பதிவாளர் விவர கணக்கு கிடைக்கவில்லை. தயவுசெய்து புதிய கணக்கு பதிவு செய்யவும்.',
     }, { status: 404 });
 
   } catch (err: any) {

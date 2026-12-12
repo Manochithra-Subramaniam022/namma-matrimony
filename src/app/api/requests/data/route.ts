@@ -34,15 +34,33 @@ export async function GET(req: NextRequest) {
     if (mobile) {
       const cleanMob = cleanMobileNumber(mobile);
 
-      // Also get any profile displayIds belonging to this mobile from Supabase to match requests
-      let targetDisplayIds: string[] = [];
+      // Get all profile IDs and displayIds belonging to this mobile (via User.mobile_no OR Profile.profileCreatedBy)
+      const targetIdentifiers = new Set<string>();
       try {
-        const { data: userProfiles } = await supabase
+        const { data: userRows } = await supabase
+          .from('User')
+          .select('id')
+          .or(`mobile_no.eq.${cleanMob},mobile_no.ilike.%${cleanMob}%`);
+
+        const userIds = (userRows || []).map((u: any) => u.id).filter(Boolean);
+
+        let profileQuery = supabase
           .from('Profile')
-          .select('id, displayId, profileCreatedBy')
-          .or(`profileCreatedBy.eq.${cleanMob},profileCreatedBy.ilike.%${cleanMob}%`);
+          .select('id, displayId, userId, profileCreatedBy');
+
+        if (userIds.length > 0) {
+          const idFilters = userIds.map((uid: string) => `userId.eq.${uid}`).join(',');
+          profileQuery = profileQuery.or(`${idFilters},profileCreatedBy.eq.${cleanMob},profileCreatedBy.ilike.%${cleanMob}%`);
+        } else {
+          profileQuery = profileQuery.or(`profileCreatedBy.eq.${cleanMob},profileCreatedBy.ilike.%${cleanMob}%`);
+        }
+
+        const { data: userProfiles } = await profileQuery;
         if (userProfiles && userProfiles.length > 0) {
-          targetDisplayIds = userProfiles.map((p) => p.displayId || p.id).filter(Boolean);
+          userProfiles.forEach((p: any) => {
+            if (p.id) targetIdentifiers.add(String(p.id).toLowerCase());
+            if (p.displayId) targetIdentifiers.add(String(p.displayId).toLowerCase());
+          });
         }
       } catch (err) {
         console.warn('Profile fetch for mobile warning:', err);
@@ -50,10 +68,12 @@ export async function GET(req: NextRequest) {
 
       const all = getAllRequests();
       const receivedRequests = all.filter((r) => {
-        const matchMob = cleanMobileNumber(r.targetMobile) === cleanMob;
-        const matchDisplay = targetDisplayIds.some(
-          (td) => td.toLowerCase() === (r.targetDisplayId || '').toLowerCase() || td === r.targetProfileId
-        );
+        const matchMob = Boolean(cleanMob && cleanMobileNumber(r.targetMobile) === cleanMob);
+        const rTargetId = String(r.targetProfileId || '').toLowerCase();
+        const rTargetDisp = String(r.targetDisplayId || '').toLowerCase();
+        const matchDisplay =
+          (rTargetId && targetIdentifiers.has(rTargetId)) ||
+          (rTargetDisp && targetIdentifiers.has(rTargetDisp));
         return matchMob || matchDisplay;
       }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
@@ -66,7 +86,59 @@ export async function GET(req: NextRequest) {
 
     // Case C: Fetch sent requests for a viewer by requesterMobile
     if (requesterMobile) {
-      const sentRequests = getSentRequests(requesterMobile);
+      const rawSent = getSentRequests(requesterMobile);
+      const sentRequests = await Promise.all(
+        rawSent.map(async (r) => {
+          if (r.status !== 'ACCEPTED') return r;
+          const reqType = String(r.requestType || 'BOTH').toUpperCase();
+          const needsPhone = reqType === 'PHONE' || reqType === 'BOTH';
+          const needsPhoto = reqType === 'PHOTO' || reqType === 'BOTH';
+
+          let unlockedPhone = needsPhone ? (cleanMobileNumber(r.targetMobile) || '') : '';
+          let unlockedPhotoUrl = '';
+
+          try {
+            const lookupKey = r.targetProfileId || r.targetDisplayId;
+            if (lookupKey) {
+              const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(lookupKey));
+              let q = supabase.from('Profile').select('id, displayId, userId, profileCreatedBy, photoUrl');
+              q = isUuid
+                ? q.or(`id.eq.${lookupKey},displayId.ilike.${lookupKey}`)
+                : q.ilike('displayId', String(r.targetDisplayId || lookupKey));
+              const { data: p } = await q.maybeSingle();
+
+              if (p) {
+                if (needsPhone && !unlockedPhone) {
+                  let mob = p.profileCreatedBy || '';
+                  if (!mob && p.userId) {
+                    const { data: u } = await supabase
+                      .from('User')
+                      .select('mobile_no, whatsappProfileDeliveryNumber')
+                      .eq('id', p.userId)
+                      .maybeSingle();
+                    mob = u?.mobile_no || u?.whatsappProfileDeliveryNumber || '';
+                  }
+                  unlockedPhone = cleanMobileNumber(mob) || mob;
+                }
+                if (needsPhoto && p.photoUrl) {
+                  unlockedPhotoUrl = p.photoUrl.includes('/storage/v1/object/')
+                    ? `/api/storage/document?url=${encodeURIComponent(p.photoUrl)}`
+                    : p.photoUrl;
+                }
+              }
+            }
+          } catch (err) {
+            console.warn('Enrich accepted sent request warning:', err);
+          }
+
+          return {
+            ...r,
+            ...(needsPhone ? { unlockedPhone } : {}),
+            ...(needsPhoto ? { unlockedPhotoUrl } : {}),
+          };
+        })
+      );
+
       return NextResponse.json({
         success: true,
         sentRequests,
@@ -109,23 +181,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Resolve target profile details if not provided
+    // Resolve target profile details if missing or masked
     let resolvedTargetDisplayId = targetDisplayId;
     let resolvedTargetName = targetName;
-    let resolvedTargetMobile = targetMobile;
+    const rawCleanTargetMob = cleanMobileNumber(targetMobile);
+    let resolvedTargetMobile = rawCleanTargetMob.length >= 10 ? rawCleanTargetMob : '';
 
     if (!resolvedTargetDisplayId || !resolvedTargetName || !resolvedTargetMobile) {
       try {
-        const { data: p } = await supabase
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(targetProfileId));
+        let query = supabase
           .from('Profile')
-          .select('id, name, displayId, profileCreatedBy, userContact:User(mobile_no)')
-          .or(`id.eq.${targetProfileId},displayId.eq.${targetProfileId}`)
-          .maybeSingle();
+          .select('id, name, displayId, userId, profileCreatedBy');
+        query = isUuid
+          ? query.or(`id.eq.${targetProfileId},displayId.ilike.${targetProfileId}`)
+          : query.ilike('displayId', String(targetProfileId));
+
+        const { data: p } = await query.maybeSingle();
 
         if (p) {
+          let userMob = p.profileCreatedBy || '';
+          if (!userMob && p.userId) {
+            const { data: u } = await supabase
+              .from('User')
+              .select('mobile_no, whatsappProfileDeliveryNumber')
+              .eq('id', p.userId)
+              .maybeSingle();
+            userMob = u?.mobile_no || u?.whatsappProfileDeliveryNumber || '';
+          }
           resolvedTargetDisplayId = resolvedTargetDisplayId || p.displayId;
           resolvedTargetName = resolvedTargetName || p.name;
-          resolvedTargetMobile = resolvedTargetMobile || p.profileCreatedBy || (p.userContact as any)?.mobile_no;
+          const cleanLookupMob = cleanMobileNumber(userMob);
+          if (cleanLookupMob.length >= 10) {
+            resolvedTargetMobile = cleanLookupMob;
+          }
         }
       } catch (e) {
         console.warn('Profile lookup warning in request POST:', e);

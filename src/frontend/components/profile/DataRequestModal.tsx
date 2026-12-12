@@ -53,8 +53,17 @@ export default function DataRequestModal({
       setSuccessMsg('');
       setRequestType(initialType);
       try {
-        const storedMob = localStorage.getItem('namma_user_mobile') || '';
-        if (storedMob) setRequesterMobile(storedMob);
+        let storedMob = localStorage.getItem('namma_user_mobile') || '';
+        let storedName = '';
+        const userStr = localStorage.getItem('namma_thanivivaram_user');
+        if (userStr) {
+          const u = JSON.parse(userStr);
+          if (!storedMob && u?.mobile) storedMob = u.mobile;
+          if (u?.username && !u.username.toLowerCase().startsWith('nm-') && !u.username.startsWith('ACC-')) {
+            storedName = u.username;
+          }
+        }
+        if (storedMob) setRequesterMobile(storedMob.replace(/[^0-9]/g, '').slice(-10));
 
         const listStr = localStorage.getItem('namma_registrations');
         if (listStr) {
@@ -62,10 +71,11 @@ export default function DataRequestModal({
           if (Array.isArray(list) && list.length > 0) {
             const first = list[0];
             if (first.name || first.fullName) {
-              setRequesterName(first.name || first.fullName);
+              storedName = first.name || first.fullName;
             }
           }
         }
+        if (storedName) setRequesterName(storedName);
       } catch {}
     }
   }, [isOpen, initialType]);
@@ -133,6 +143,7 @@ export default function DataRequestModal({
           if (!localStorage.getItem('namma_user_mobile')) {
             localStorage.setItem('namma_user_mobile', cleanMob);
           }
+          window.dispatchEvent(new Event('namma_requests_updated'));
         } catch {}
 
         setSuccessMsg(

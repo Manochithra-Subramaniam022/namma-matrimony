@@ -126,7 +126,7 @@ export function Step1PersonalInfo({
   const [rasiHouses, setRasiHouses] = useState<HouseData[]>([]);
   const [amsamHouses, setAmsamHouses] = useState<HouseData[]>([]);
 
-  // Thanivivaram Authentication State (User must be logged in to register a varan)
+  // Pathivalar Vivaram Authentication State (User must be logged in to register a varan)
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
@@ -451,7 +451,7 @@ export function Step1PersonalInfo({
     }, 1500);
   };
 
-  // Sync Thanivivaram session on mount
+  // Sync Pathivalar Vivaram session on mount
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
@@ -508,7 +508,7 @@ export function Step1PersonalInfo({
       setValue('whatsappNumber', user.mobile, { shouldValidate: true });
       setValue('username', user.username, { shouldValidate: true });
 
-      setAuthSuccessMsg(language === 'TA' ? 'தனிவிவரத்தில் வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்! வரன் விவரங்களை நிரப்பலாம்.' : 'Successfully logged in! You can now fill candidate details.');
+      setAuthSuccessMsg(language === 'TA' ? 'பதிவாளர் விவரத்தில் வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்! வரன் விவரங்களை நிரப்பலாம்.' : 'Successfully logged in! You can now fill candidate details.');
       setAuthPassword('');
     } catch (err: any) {
       setAuthError(err.message || 'Login failed. Try again.');
@@ -569,7 +569,7 @@ export function Step1PersonalInfo({
       setValue('whatsappNumber', user.mobile, { shouldValidate: true });
       setValue('username', user.username, { shouldValidate: true });
 
-      setAuthSuccessMsg(language === 'TA' ? 'புதிய தனிவிவரம் உருவாக்கப்பட்டது! வரன் விவரங்களை நிரப்பலாம்.' : 'Thanivivaram created successfully! You can now fill candidate details.');
+      setAuthSuccessMsg(language === 'TA' ? 'புதிய பதிவாளர் விவரம் உருவாக்கப்பட்டது! வரன் விவரங்களை நிரப்பலாம்.' : 'Pathivalar Vivaram created successfully! You can now fill candidate details.');
       setSignupPassword('');
       setSignupConfirmPassword('');
     } catch (err: any) {
@@ -591,11 +591,11 @@ export function Step1PersonalInfo({
 
   const onFormSubmit = (data: Step1FormValues) => {
     if (!isLoggedIn) {
-      setAuthError(language === 'TA' ? 'வரன் பதிவு செய்ய முதலில் தனிவிவரத்தில் உள்நுழையவும்' : 'Please log in or sign up to Thanivivaram first');
+      setAuthError(language === 'TA' ? 'வரன் பதிவு செய்ய முதலில் பதிவாளர் விவரத்தில் உள்நுழையவும்' : 'Please log in or sign up to Pathivalar Vivaram first');
       return;
     }
 
-    // Persist Thanivivaram credentials locally
+    // Persist Pathivalar Vivaram credentials locally
     if (typeof window !== 'undefined') {
       try {
         if (data.username) {

@@ -247,7 +247,11 @@ function normalizeProfileToWizardData(raw: any) {
     seerCash: raw.seerCash || jathagam.seerCash || '',
     seerVehicle: raw.seerVehicle || jathagam.seerVehicle || '',
 
-    // Step 3: Expectations
+    // Step 3: Expectations & Caste Visibility
+    casteVisibility: raw.casteVisibility || jathagam.casteVisibility || 'MY_CASTE',
+    visibleToCastes: Array.isArray(raw.visibleToCastes)
+      ? raw.visibleToCastes
+      : (Array.isArray(jathagam.visibleToCastes) ? jathagam.visibleToCastes : []),
     expectedAgeGap: raw.expectedAgeGap ?? exp.expectedAgeGap ?? 4,
     expectedMinHeightCm: raw.expectedMinHeightCm ?? exp.expectedMinHeightCm ?? undefined,
     expectedMaxHeightCm: raw.expectedMaxHeightCm ?? exp.expectedMaxHeightCm ?? undefined,

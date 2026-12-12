@@ -39,6 +39,7 @@ export default function NotificationDrawer({
   const [sentRequests, setSentRequests] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [actionInProgressId, setActionInProgressId] = useState<string | null>(null);
+  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -50,6 +51,12 @@ export default function NotificationDrawer({
     let effectiveMobile = userMobile;
     if (!effectiveMobile && typeof window !== 'undefined') {
       effectiveMobile = localStorage.getItem('namma_user_mobile') || '';
+      if (!effectiveMobile) {
+        try {
+          const uStr = localStorage.getItem('namma_thanivivaram_user');
+          if (uStr) effectiveMobile = JSON.parse(uStr)?.mobile || '';
+        } catch {}
+      }
     }
 
     if (!effectiveMobile) {
@@ -463,12 +470,74 @@ export default function NotificationDrawer({
                       </p>
                     </div>
 
-                    <div className="pt-1">
+                    <div className="pt-1 space-y-2">
                       {isAccepted ? (
-                        <div className="p-2 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>{language === 'TA' ? 'அனுமதி வழங்கப்பட்டது! விவரங்கள் திறக்கப்பட்டுள்ளன.' : 'Access Granted! Details are unlocked.'}</span>
-                        </div>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedRequestId(expandedRequestId === req.id ? null : req.id)}
+                            className="w-full p-2.5 rounded-xl bg-emerald-100 hover:bg-emerald-200/80 text-emerald-900 font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer text-left"
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span>{language === 'TA' ? 'அனுமதி வழங்கப்பட்டது! விவரங்கள் திறக்கப்பட்டுள்ளன.' : 'Access Granted! Details are unlocked.'}</span>
+                            </span>
+                            <span className="text-[10px] font-black text-emerald-800 underline shrink-0">
+                              {expandedRequestId === req.id
+                                ? (language === 'TA' ? 'மறை' : 'Hide')
+                                : (language === 'TA' ? 'காண்க' : 'View')}
+                            </span>
+                          </button>
+
+                          {expandedRequestId === req.id && (
+                            <div className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2.5 animate-in fade-in duration-150">
+                              {(req.requestType === 'PHOTO' || req.requestType === 'BOTH') && (
+                                <div className="space-y-1.5">
+                                  <p className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
+                                    <ImageIcon className="w-3.5 h-3.5 text-primary" />
+                                    <span>{language === 'TA' ? 'திறக்கப்பட்ட புகைப்படம்:' : 'Unlocked Photo:'}</span>
+                                  </p>
+                                  {req.unlockedPhotoUrl ? (
+                                    <div className="w-28 h-32 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 bg-[#FAF6F0]">
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={req.unlockedPhotoUrl}
+                                        alt={req.targetName || 'Candidate'}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <p className="text-xs text-gray-500 italic">
+                                      {language === 'TA' ? 'புகைப்படம் பதிவேற்றப்படவில்லை' : 'No photo uploaded'}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
+                              {(req.requestType === 'PHONE' || req.requestType === 'BOTH') && (
+                                <div className="space-y-1">
+                                  <p className="text-[11px] font-bold text-gray-600 flex items-center gap-1">
+                                    <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>{language === 'TA' ? 'திறக்கப்பட்ட தொடர்பு எண்:' : 'Unlocked Phone Number:'}</span>
+                                  </p>
+                                  {(req.unlockedPhone || req.targetMobile) ? (
+                                    <a
+                                      href={`tel:+91${String(req.unlockedPhone || req.targetMobile).replace(/\D/g, '').slice(-10)}`}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-mono font-black text-xs transition-colors"
+                                    >
+                                      <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>+91 {String(req.unlockedPhone || req.targetMobile).replace(/\D/g, '').slice(-10)}</span>
+                                    </a>
+                                  ) : (
+                                    <p className="text-xs text-gray-500 italic">
+                                      {language === 'TA' ? 'தொடர்பு எண் கிடைக்கவில்லை' : 'Phone number not available'}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </>
                       ) : isPending ? (
                         <div className="p-2 rounded-xl bg-amber-100/70 text-amber-900 font-bold text-xs flex items-center gap-1.5">
                           <Clock className="w-4 h-4 text-amber-600 shrink-0 animate-pulse" />

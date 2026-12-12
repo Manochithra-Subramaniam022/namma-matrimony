@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Heart, MapPin, Briefcase, CheckCircle2, ArrowLeft, ArrowRight, Sparkles, Building, Compass, Users, ShieldCheck } from 'lucide-react';
 import { formTranslations } from '@/frontend/utils/formTranslations';
-import { HEIGHT_OPTIONS } from '@/constants/demographics';
+import { HEIGHT_OPTIONS, CASTE_OPTIONS } from '@/constants/demographics';
 import { allNakshatras } from '@/frontend/utils/astrology';
 import {
   DEFAULT_CASTE_KOOTTAM_MAP,
@@ -67,7 +67,9 @@ const step3Schema = z.object({
   preferredSectors: z.array(z.string()).default([]),
   expectedMinMonthlyIncome: z.string().optional(),
 
-  // Asset & Kulam Expectations
+  // Asset, Kulam & Caste Visibility Expectations
+  casteVisibility: z.enum(['MY_CASTE', 'SELECTIVE_CASTE', 'ALL_CASTE']).default('MY_CASTE'),
+  visibleToCastes: z.array(z.string()).default([]),
   expectsRentalIncome: z.boolean().default(false),
   expectsThottamLand: z.boolean().default(false),
   expectsVacantLand: z.boolean().default(false),
@@ -171,6 +173,8 @@ export function Step3Expectations({
       preferredSectors: initialData?.preferredSectors || ['IT_SOFTWARE', 'GOVT_CIVIL'],
       expectedMinMonthlyIncome: initialData?.expectedMinMonthlyIncome || '',
 
+      casteVisibility: initialData?.casteVisibility || 'MY_CASTE',
+      visibleToCastes: Array.isArray(initialData?.visibleToCastes) ? initialData.visibleToCastes : [],
       expectsRentalIncome: initialData?.expectsRentalIncome || false,
       expectsThottamLand: initialData?.expectsThottamLand || false,
       expectsVacantLand: initialData?.expectsVacantLand || false,
@@ -196,6 +200,17 @@ export function Step3Expectations({
   const watchExcludeSelfKulam = watch('excludeSelfKulam');
   const watchPreferredKulams = watch('preferredKulams');
   const watchPorutham = watch('poruthaNakshatram');
+  const watchCasteVisibility = watch('casteVisibility');
+  const watchVisibleToCastes = watch('visibleToCastes');
+
+  const toggleVisibleCaste = (casteVal: string) => {
+    const current = watchVisibleToCastes || [];
+    if (current.includes(casteVal)) {
+      setValue('visibleToCastes', current.filter((c) => c !== casteVal));
+    } else {
+      setValue('visibleToCastes', [...current, casteVal]);
+    }
+  };
 
   const togglePoruthaNakshatra = (nak: string) => {
     const current = watchPorutham || [];
@@ -565,6 +580,101 @@ export function Step3Expectations({
               </div>
             </div>
           )}
+
+          {/* Profile Caste Visibility Preference */}
+          <div className="pt-4 border-t border-primary/10 space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase">
+                {language === 'TA' ? 'உங்கள் சுயவிவரத்தை யாருக்குக் காண்பிக்க வேண்டும்?' : 'Who Can View Your Profile? (Caste Visibility)'}
+              </label>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                {language === 'TA'
+                  ? 'இயல்பாக உங்கள் சொந்த சாதிக்கு மட்டுமே காண்பிக்கப்படும். தேவைப்பட்டால் தேர்ந்தெடுக்கப்பட்ட சாதிகள் அல்லது அனைத்து சாதிகளுக்கும் மாற்றலாம்.'
+                  : 'By default, your profile is shown only to your own caste. You can optionally allow selective castes or all castes.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                {
+                  id: 'MY_CASTE',
+                  labelTa: 'என் சாதிக்கு மட்டும் காண்பி',
+                  labelEn: 'Show to My Caste Only',
+                },
+                {
+                  id: 'SELECTIVE_CASTE',
+                  labelTa: 'தேர்ந்தெடுக்கப்பட்ட சாதிகளுக்கு மட்டும்',
+                  labelEn: 'Show to Selective Castes',
+                },
+                {
+                  id: 'ALL_CASTE',
+                  labelTa: 'அனைத்து சாதிகளுக்கும் காண்பி',
+                  labelEn: 'Show to All Castes',
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setValue('casteVisibility', opt.id as any)}
+                  className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center text-center cursor-pointer ${
+                    watchCasteVisibility === opt.id
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : 'bg-[#FFFDF9] text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  {language === 'TA' ? opt.labelTa : opt.labelEn}
+                </button>
+              ))}
+            </div>
+
+            {watchCasteVisibility === 'SELECTIVE_CASTE' && (
+              <div className="space-y-2 p-3 rounded-2xl bg-[#FFFDF9] border border-primary/15">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-gray-700">
+                    {language === 'TA'
+                      ? `அனுமதிக்கப்பட்ட சாதிகளைத் தேர்ந்தெடுக்கவும் (${(watchVisibleToCastes || []).length})`
+                      : `Select Allowed Castes (${(watchVisibleToCastes || []).length})`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setValue('visibleToCastes', CASTE_OPTIONS.map((c) => c.value))}
+                      className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                    >
+                      {language === 'TA' ? 'அனைத்தையும் தேர்ந்தெடு' : 'Select All'}
+                    </button>
+                    <span className="text-gray-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setValue('visibleToCastes', [])}
+                      className="text-[11px] font-bold text-gray-500 hover:text-rose-600 hover:underline cursor-pointer"
+                    >
+                      {language === 'TA' ? 'நீக்கு' : 'Clear'}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+                  {CASTE_OPTIONS.filter((c) => !['No Caste', 'Inter-Caste', 'Caste No Bar', 'Other'].includes(c.value)).map((c) => {
+                    const isSelected = (watchVisibleToCastes || []).includes(c.value);
+                    return (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => toggleVisibleCaste(c.value)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border cursor-pointer ${
+                          isSelected
+                            ? 'bg-primary text-white border-primary shadow-2xs'
+                            : 'bg-white text-gray-700 border-gray-200 hover:border-primary/40'
+                        }`}
+                      >
+                        {language === 'TA' ? c.labelTa : c.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Compatible Porutham Nakshatras (Partner Star Expectations) */}
           <div className="pt-4 border-t border-gray-100 space-y-2.5">
