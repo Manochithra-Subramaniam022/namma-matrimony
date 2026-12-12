@@ -55,8 +55,8 @@ export function Step4Payment({
     if (!cleanMobile || cleanMobile.length < 10) {
       alert(
         language === 'TA'
-          ? 'வரன் பதிவு செய்ய தனிவிவரத்தில் உள்நுழைந்திருக்க வேண்டும் அல்லது குடும்பத் தொடர்பு எண் தேவை.'
-          : 'Please log in to Thanivivaram or provide a contact mobile number in Family Details to submit.'
+          ? 'வரன் பதிவு செய்ய பதிவாளர் விவரத்தில் உள்நுழைந்திருக்க வேண்டும் அல்லது குடும்பத் தொடர்பு எண் தேவை.'
+          : 'Please log in to Pathivalar Vivaram or provide a contact mobile number in Family Details to submit.'
       );
       setIsSubmitting(false);
       return;
@@ -155,8 +155,8 @@ export function Step4Payment({
             </p>
             <p className="text-[10px] text-amber-900/80 font-medium mt-1">
               {language === 'TA'
-                ? 'இந்த எண்ணே உங்கள் தனிவிவரத்தின் முதன்மை அடையாளமாகும்.'
-                : 'This number is your Thanivivaram account key.'}
+                ? 'இந்த எண்ணே உங்கள் பதிவாளர் விவரத்தின் முதன்மை அடையாளமாகும்.'
+                : 'This number is your Pathivalar Vivaram account key.'}
             </p>
           </div>
 
@@ -288,7 +288,7 @@ export function Step4Payment({
                 className="w-full bg-[#FFFDF9] hover:bg-gray-100 text-primary border-2 border-primary/30 py-3 px-6 rounded-full font-extrabold text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <User className="w-4 h-4 text-[#D4AF37]" />
-                <span>{language === 'TA' ? 'எனது தனிவிவரம்' : 'Go to My Profile Dashboard'}</span>
+                <span>{language === 'TA' ? 'எனது பதிவாளர் விவரம்' : 'Go to My Profile Dashboard'}</span>
               </button>
 
               <button

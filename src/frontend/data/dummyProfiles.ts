@@ -900,10 +900,14 @@ export interface DummyFilterCriteria {
 export function filterDummyProfiles(criteria: DummyFilterCriteria): DummyProfile[] {
   const { lookingFor, minAge, maxAge, caste, area, dosham, rasi, nakshatra } = criteria;
 
-  const targetGender = lookingFor?.toUpperCase() === 'GROOM' ? 'MALE' : 'FEMALE';
+  const targetGender = lookingFor?.toUpperCase() === 'ALL'
+    ? null
+    : (lookingFor?.toUpperCase() === 'GROOM' ? 'MALE' : 'FEMALE');
 
-  // 1. Initial filter by gender (Bride or Groom)
-  let results = DUMMY_PROFILES.filter((p) => p.gender === targetGender);
+  // 1. Initial filter by gender (Bride, Groom, or All)
+  let results = targetGender
+    ? DUMMY_PROFILES.filter((p) => p.gender === targetGender)
+    : [...DUMMY_PROFILES];
 
   // 2. Filter by Age
   if (typeof minAge === 'number' && !isNaN(minAge)) {
@@ -981,9 +985,11 @@ export function filterDummyProfiles(criteria: DummyFilterCriteria): DummyProfile
     }
   }
 
-  // Fallback: If strict filters yielded empty results in demo mode, provide all demo profiles of that gender
+  // Fallback: If strict filters yielded empty results in demo mode, provide all demo profiles of that gender (or all)
   if (results.length === 0) {
-    results = DUMMY_PROFILES.filter((p) => p.gender === targetGender);
+    results = targetGender
+      ? DUMMY_PROFILES.filter((p) => p.gender === targetGender)
+      : [...DUMMY_PROFILES];
   }
 
   return results;

@@ -1,5 +1,36 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { NextRequest } from 'next/server';
+import { supabase } from '@/lib/supabase';
+
+const ADMIN_ACCOUNTS_FILE = path.join(process.cwd(), 'data', 'admin_accounts.json');
+
+interface StoredAdminAccount {
+  username: string;
+  password: string;
+  isDefault?: boolean;
+  createdAt?: string;
+}
+
+function readLocalAdminAccounts(): StoredAdminAccount[] {
+  try {
+    if (!fs.existsSync(ADMIN_ACCOUNTS_FILE)) return [];
+    const raw = fs.readFileSync(ADMIN_ACCOUNTS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAdminAccounts(list: StoredAdminAccount[]) {
+  try {
+    const dir = path.dirname(ADMIN_ACCOUNTS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(ADMIN_ACCOUNTS_FILE, JSON.stringify(list, null, 2), 'utf-8');
+  } catch { }
+}
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'SELSOFT';
 const envPass = process.env.ADMIN_PASSWORD;
@@ -97,4 +128,162 @@ export function verifyAdminRequest(req: NextRequest): boolean {
   }
 
   return false;
+}
+
+export async function verifyAdminCredentialsAsync(username?: string, password?: string): Promise<boolean> {
+  if (!username || !password) return false;
+  const cleanUser = username.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const cleanPass = password.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  if (!cleanUser || !cleanPass) return false;
+
+  // 1. Check Supabase User table for ADMIN role accounts (handles changed default password & extra admin IDs)
+  try {
+    const { data: adminRows } = await supabase
+      .from('User')
+      .select('id, userid, password')
+      .eq('role', 'ADMIN');
+
+    if (Array.isArray(adminRows)) {
+      const matched = adminRows.find(
+        (u: any) => (u.userid || '').trim().toLowerCase() === cleanUser.toLowerCase()
+      );
+      if (matched) {
+        return matched.password === cleanPass;
+      }
+    }
+  } catch { }
+
+  // 2. Check local admin_accounts.json fallback
+  const localAdmins = readLocalAdminAccounts();
+  const localMatch = localAdmins.find(
+    (a) => a.username.trim().toLowerCase() === cleanUser.toLowerCase()
+  );
+  if (localMatch) {
+    return localMatch.password === cleanPass;
+  }
+
+  // 3. Fall back to default env credentials
+  return checkAdminCredentials(cleanUser, cleanPass);
+}
+
+export async function listAdminAccounts(): Promise<Array<{ username: string; isDefault: boolean; createdAt?: string }>> {
+  const map = new Map<string, { username: string; isDefault: boolean; createdAt?: string }>();
+  const defaultName = (ADMIN_USERNAME || 'SELSOFT').trim();
+  map.set(defaultName.toLowerCase(), { username: defaultName, isDefault: true });
+
+  const localAdmins = readLocalAdminAccounts();
+  for (const a of localAdmins) {
+    const key = a.username.trim().toLowerCase();
+    if (!map.has(key)) {
+      map.set(key, { username: a.username.trim(), isDefault: Boolean(a.isDefault), createdAt: a.createdAt });
+    }
+  }
+
+  try {
+    const { data: adminRows } = await supabase
+      .from('User')
+      .select('userid, createdAt')
+      .eq('role', 'ADMIN');
+
+    if (Array.isArray(adminRows)) {
+      for (const u of adminRows) {
+        if (!u.userid) continue;
+        const key = u.userid.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            username: u.userid.trim(),
+            isDefault: key === defaultName.toLowerCase() || key === 'admin',
+            createdAt: u.createdAt,
+          });
+        }
+      }
+    }
+  } catch { }
+
+  return Array.from(map.values());
+}
+
+export async function upsertAdminPassword(targetUsername: string, newPassword: string): Promise<{ success: boolean; error?: string }> {
+  const cleanUser = targetUsername.trim();
+  const cleanPass = newPassword.trim();
+  if (!cleanUser) return { success: false, error: 'Admin username is required' };
+  if (cleanPass.length < 4) return { success: false, error: 'Password must be at least 4 characters' };
+
+  // Save in local JSON fallback
+  const localAdmins = readLocalAdminAccounts();
+  const idx = localAdmins.findIndex((a) => a.username.toLowerCase() === cleanUser.toLowerCase());
+  if (idx >= 0) {
+    localAdmins[idx].password = cleanPass;
+  } else {
+    localAdmins.push({
+      username: cleanUser,
+      password: cleanPass,
+      isDefault: cleanUser.toLowerCase() === (ADMIN_USERNAME || 'SELSOFT').toLowerCase(),
+      createdAt: new Date().toISOString(),
+    });
+  }
+  writeLocalAdminAccounts(localAdmins);
+
+  // Save in Supabase User table (role = 'ADMIN')
+  try {
+    const { data: existing } = await supabase
+      .from('User')
+      .select('id, userid')
+      .eq('role', 'ADMIN')
+      .ilike('userid', cleanUser)
+      .maybeSingle();
+
+    if (existing) {
+      await supabase
+        .from('User')
+        .update({ password: cleanPass, updatedAt: new Date().toISOString() })
+        .eq('id', existing.id);
+    } else {
+      await supabase.from('User').insert([{
+        id: crypto.randomUUID(),
+        userid: cleanUser,
+        password: cleanPass,
+        email: `${cleanUser.toLowerCase().replace(/[^a-z0-9]/g, '')}@admin.nammamatrimony.local`,
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        updatedAt: new Date().toISOString(),
+      }]);
+    }
+  } catch (e) {
+    console.warn('upsertAdminPassword Supabase sync warning:', e);
+  }
+
+  return { success: true };
+}
+
+export async function createExtraAdminAccount(username: string, password: string): Promise<{ success: boolean; error?: string }> {
+  const cleanUser = username.trim();
+  const cleanPass = password.trim();
+  if (cleanUser.length < 3) return { success: false, error: 'Admin ID must be at least 3 characters' };
+  if (cleanPass.length < 4) return { success: false, error: 'Password must be at least 4 characters' };
+
+  const existing = await listAdminAccounts();
+  if (existing.some((a) => a.username.toLowerCase() === cleanUser.toLowerCase())) {
+    return { success: false, error: 'இந்த நிர்வாக ID ஏற்கனவே உள்ளது (Admin ID already exists)' };
+  }
+
+  return upsertAdminPassword(cleanUser, cleanPass);
+}
+
+export async function deleteExtraAdminAccount(username: string): Promise<{ success: boolean; error?: string }> {
+  const cleanUser = username.trim();
+  if (cleanUser.toLowerCase() === (ADMIN_USERNAME || 'SELSOFT').toLowerCase() || cleanUser.toLowerCase() === 'admin') {
+    return { success: false, error: 'முதன்மை நிர்வாக கணக்கை நீக்க முடியாது (Cannot delete primary admin)' };
+  }
+
+  const localAdmins = readLocalAdminAccounts().filter(
+    (a) => a.username.toLowerCase() !== cleanUser.toLowerCase()
+  );
+  writeLocalAdminAccounts(localAdmins);
+
+  try {
+    await supabase.from('User').delete().eq('role', 'ADMIN').ilike('userid', cleanUser);
+  } catch { }
+
+  return { success: true };
 }

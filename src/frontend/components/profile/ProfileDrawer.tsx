@@ -60,7 +60,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const [isSearchingPhone, setIsSearchingPhone] = useState(false);
   const [searchError, setSearchError] = useState('');
 
-  // Thanivivaram Authentication State
+  // Pathivalar Vivaram Authentication State
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [thanivivaramUser, setThanivivaramUser] = useState<{ username: string; mobile: string } | null>(null);
   const [authMode, setAuthMode] = useState<'LOGIN' | 'SIGNUP'>('LOGIN');
@@ -90,27 +90,51 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const [isEditingUsername, setIsEditingUsername] = useState(false);
   const [customUsernameInput, setCustomUsernameInput] = useState('');
   const [isSavingUsername, setIsSavingUsername] = useState(false);
+  const [usernameError, setUsernameError] = useState('');
 
   const handleSaveCustomUsername = async () => {
     const trimmed = customUsernameInput.trim();
     if (!trimmed || trimmed.length < 2) return;
+    const effectiveMobile =
+      userMobile ||
+      thanivivaramUser?.mobile ||
+      (typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '');
+
     setIsSavingUsername(true);
+    setUsernameError('');
     try {
-      await fetch('/api/user/auth', {
+      const res = await fetch('/api/user/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'update_username',
-          mobile: userMobile,
+          mobile: effectiveMobile,
+          oldUsername: thanivivaramUser?.username || '',
           username: trimmed,
         }),
       });
-      localStorage.setItem('namma_thanivivaram_username', trimmed);
-      localStorage.setItem('namma_user_name', trimmed);
-      setThanivivaramUser((prev) => prev ? { ...prev, username: trimmed } : { username: trimmed, mobile: userMobile });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setUsernameError(data?.error || (language === 'TA' ? 'சேமிக்க முடியவில்லை' : 'Failed to save username'));
+        return;
+      }
+
+      const savedName = data?.user?.username || trimmed;
+      const savedMob = data?.user?.mobile || effectiveMobile;
+      localStorage.setItem('namma_thanivivaram_username', savedName);
+      localStorage.setItem('namma_user_name', savedName);
+      if (savedMob) localStorage.setItem('namma_user_mobile', savedMob);
+      try {
+        const uStr = localStorage.getItem('namma_thanivivaram_user');
+        const uObj = uStr ? JSON.parse(uStr) : {};
+        localStorage.setItem('namma_thanivivaram_user', JSON.stringify({ ...uObj, mobile: savedMob, username: savedName }));
+      } catch { }
+      setThanivivaramUser({ username: savedName, mobile: savedMob });
       setIsEditingUsername(false);
       try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
-    } catch { } finally {
+    } catch {
+      setUsernameError(language === 'TA' ? 'சேவையகப் பிழை' : 'Server error');
+    } finally {
       setIsSavingUsername(false);
     }
   };
@@ -164,7 +188,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, candidateToDelete, showPhoneModal, activeViewCandidate, onClose]);
 
-  // Fetch or reload profiles strictly for the authenticated Thanivivaram session
+  // Fetch or reload profiles strictly for the authenticated Pathivalar Vivaram session
   const loadProfiles = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -219,7 +243,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     }
   }, [checkUnreadRequests]);
 
-  // Auth: Log In to Thanivivaram
+  // Auth: Log In to Pathivalar Vivaram
   const handleAuthLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -279,7 +303,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     }
   };
 
-  // Auth: Sign Up new Thanivivaram
+  // Auth: Sign Up new Pathivalar Vivaram
   const handleAuthSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -346,7 +370,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         setUserMobile(data.user.mobile);
         setThanivivaramUser({ username: data.user.username, mobile: data.user.mobile });
         setRegistrations([]);
-        setAuthSuccessMsg(language === 'TA' ? 'தனிவிவர கணக்கு உருவாக்கப்பட்டது!' : 'Account created successfully!');
+        setAuthSuccessMsg(language === 'TA' ? 'பதிவாளர் விவர கணக்கு உருவாக்கப்பட்டது!' : 'Account created successfully!');
         setSignupMobile('');
         setSignupUsername('');
         setSignupPassword('');
@@ -364,7 +388,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
   // Auth: Log Out
   const handleLogout = () => {
-    if (confirm(language === 'TA' ? 'தனிவிவர கணக்கிலிருந்து வெளியேற விரும்புகிறீர்களா?' : 'Do you want to log out of your Thanivivaram account?')) {
+    if (confirm(language === 'TA' ? 'பதிவாளர் விவர கணக்கிலிருந்து வெளியேற விரும்புகிறீர்களா?' : 'Do you want to log out of your Pathivalar Vivaram account?')) {
       localStorage.removeItem('namma_thanivivaram_active');
       localStorage.removeItem('namma_thanivivaram_username');
       localStorage.removeItem('namma_user_mobile');
@@ -443,9 +467,11 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
       }
 
       const updated = registrations.filter((c) => {
-        const cId = c.id || c.profileId || c.displayId || c.registrationId;
-        const cDisp = c.displayId || c.registrationId;
-        return cId !== targetId && cDisp !== targetDisplayId;
+        const cId = c.id || c.profileId || c.displayId || c.registrationId || '';
+        const cDisp = c.displayId || c.registrationId || '';
+        const matchesId = Boolean(targetId && cId && cId === targetId);
+        const matchesDisp = Boolean(targetDisplayId && cDisp && cDisp === targetDisplayId);
+        return !matchesId && !matchesDisp;
       });
 
       setRegistrations(updated);
@@ -553,7 +579,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     <>
       {/* 1. Backdrop Overlay */}
       <div
-        className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        className={`fixed inset-0 z-[110] bg-black/60 backdrop-blur-xs transition-opacity duration-300 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         onClick={onClose}
         aria-hidden="true"
@@ -564,7 +590,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         role="dialog"
         aria-modal="true"
         aria-label="My Profile Drawer"
-        className={`fixed inset-y-0 right-0 z-50 w-full sm:max-w-xl md:max-w-2xl bg-[#FFFDF9] shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`fixed inset-y-0 right-0 z-[110] w-full sm:max-w-xl md:max-w-2xl bg-[#FFFDF9] shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
       >
         {/* TOP HEADER BAR */}
@@ -577,8 +603,8 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-serif font-black tracking-wide text-white truncate">
                 {isLoggedIn
-                  ? (thanivivaramUser?.username ? `${thanivivaramUser.username} (${language === 'TA' ? 'தனிவிவரம்' : 'Thanivivaram'})` : (language === 'TA' ? 'எனது தனிவிவரம்' : 'My Thanivivaram'))
-                  : (language === 'TA' ? 'தனிவிவரம்' : 'Thanivivaram')
+                  ? (thanivivaramUser?.username ? `${thanivivaramUser.username} (${language === 'TA' ? 'பதிவாளர் விவரம்' : 'Pathivalar Vivaram'})` : (language === 'TA' ? 'எனது பதிவாளர் விவரம்' : 'My Pathivalar Vivaram'))
+                  : (language === 'TA' ? 'பதிவாளர் விவரம்' : 'Pathivalar Vivaram')
                 }
               </h2>
               <div className="flex items-center gap-1.5 text-[10px] sm:text-xs">
@@ -668,12 +694,12 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   <Lock className="w-6 h-6 text-amber-700" />
                 </div>
                 <h3 className="text-lg font-serif font-black text-primary">
-                  {language === 'TA' ? 'தனிவிவரத்தில் உள்நுழையவும்' : 'Log In to Thanivivaram'}
+                  {language === 'TA' ? 'பதிவாளர் விவரத்தில் உள்நுழையவும்' : 'Log In to Pathivalar Vivaram'}
                 </h3>
                 <p className="text-xs text-gray-600 leading-relaxed">
                   {language === 'TA'
-                    ? 'வரன்களைப் பார்வையிட, நிர்வகிக்க மற்றும் புதிய வரன் பதிவு செய்ய உங்கள் தனிவிவரத்தில் உள்நுழையவும் அல்லது புதிய கணக்கு தொடங்கவும்.'
-                    : 'Log in or sign up to your Thanivivaram account to view real verified profiles and register candidates.'}
+                    ? 'வரன்களைப் பார்வையிட, நிர்வகிக்க மற்றும் புதிய வரன் பதிவு செய்ய உங்கள் பதிவாளர் விவரத்தில் உள்நுழையவும் அல்லது புதிய கணக்கு தொடங்கவும்.'
+                    : 'Log in or sign up to your Pathivalar Vivaram account to view real verified profiles and register candidates.'}
                 </p>
               </div>
 
@@ -861,7 +887,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                     className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-light text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-1"
                   >
                     <UserPlus className="w-4 h-4" />
-                    <span>{isSubmittingAuth ? (language === 'TA' ? 'பதிவாகிறது...' : 'Creating...') : (language === 'TA' ? 'தனிவிவர கணக்கு தொடங்கு' : 'Create Account')}</span>
+                    <span>{isSubmittingAuth ? (language === 'TA' ? 'பதிவாகிறது...' : 'Creating...') : (language === 'TA' ? 'பதிவாளர் விவர கணக்கு தொடங்கு' : 'Create Account')}</span>
                   </button>
 
                   <div className="text-center pt-1">
@@ -921,11 +947,17 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setIsEditingUsername(false)}
+                            onClick={() => {
+                              setIsEditingUsername(false);
+                              setUsernameError('');
+                            }}
                             className="h-7 px-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 text-[11px] font-bold cursor-pointer"
                           >
                             ✕
                           </button>
+                          {usernameError && (
+                            <span className="text-[10px] font-bold text-rose-600 w-full">{usernameError}</span>
+                          )}
                         </div>
                       ) : (
                         <>
@@ -943,10 +975,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                           >
                             <Edit3 className="w-3 h-3 text-primary" />
                           </button>
-                          <span className="inline-flex items-center gap-1 text-[9px] font-black text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-1.5 py-0.5 rounded-full">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            {language === 'TA' ? 'உள்நுழைந்துள்ளது' : 'Logged In'}
-                          </span>
                         </>
                       )}
                     </div>
@@ -998,38 +1026,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   </div>
                   <div className="text-sm font-bold text-rose-700">{bridesCount}</div>
                 </div>
-              </div>
-            </div>
-
-            {/* NOTIFICATIONS & DATA REQUESTS BANNER CARD */}
-            <div
-              onClick={() => setShowNotificationDrawer(true)}
-              className="bg-gradient-to-r from-amber-50 to-orange-50/50 hover:from-amber-100/70 hover:to-orange-100/70 border-2 border-amber-300/80 rounded-2xl p-3.5 shadow-xs transition-all cursor-pointer flex items-center justify-between gap-3 group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs relative group-hover:scale-105 transition-transform">
-                  <Bell className="w-5 h-5 text-white" />
-                  {unreadRequestsCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white font-black text-[9px] flex items-center justify-center animate-bounce">
-                      {unreadRequestsCount}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-serif font-black text-xs sm:text-sm text-gray-900 truncate">
-                    {language === 'TA' ? 'தகவல் கோரிக்கைகள் & அறிவிப்புகள்' : 'Data Requests & Approvals'}
-                  </h4>
-                  <p className="text-[11px] text-amber-950 font-medium truncate">
-                    {unreadRequestsCount > 0
-                      ? (language === 'TA' ? `🔔 ${unreadRequestsCount} புதிய கோரிக்கை நிலுவையில் உள்ளது (ஒப்புதல் அளிக்க கிளிக் செய்யவும்)` : `${unreadRequestsCount} request(s) awaiting your approval`)
-                      : (language === 'TA' ? 'தொடர்பு எண் & புகைப்படம் கோரிக்கைகளை நிர்வகிக்கவும்' : 'Manage phone & photo access approvals')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 text-xs font-bold text-amber-900 shrink-0">
-                <span className="hidden sm:inline">{language === 'TA' ? 'பார்வையிடுக' : 'View'}</span>
-                <ChevronRight className="w-4 h-4 text-amber-700" />
               </div>
             </div>
 

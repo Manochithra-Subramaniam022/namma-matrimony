@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileView';
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import BrandLogo from '@/frontend/components/BrandLogo';
+import { ProfilePageSkeleton } from '@/frontend/components/SkeletonLoaders';
 import { BRANDING } from '@/constants/branding';
 import {
   UserPlus,
@@ -51,9 +52,14 @@ export default function ProfilePage() {
   const [activeViewCandidate, setActiveViewCandidate] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
-  
+
   // Phone search / switch state
   const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [showEditAccountModal, setShowEditAccountModal] = useState(false);
+  const [editAccountUsername, setEditAccountUsername] = useState('');
+  const [editAccountPassword, setEditAccountPassword] = useState('');
+  const [editAccountError, setEditAccountError] = useState('');
+  const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [isSearchingPhone, setIsSearchingPhone] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -63,7 +69,7 @@ export default function ProfilePage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteSuccessMsg, setDeleteSuccessMsg] = useState('');
 
-  // Thanivivaram Authentication State
+  // Pathivalar Vivaram Authentication State
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const active = localStorage.getItem('namma_thanivivaram_active') === 'true';
@@ -240,7 +246,7 @@ export default function ProfilePage() {
       if (data.success && typeof data.unreadCount === 'number') {
         setUnreadRequestsCount(data.unreadCount);
       }
-    } catch {}
+    } catch { }
   };
 
   // Delete candidate handler
@@ -252,16 +258,22 @@ export default function ProfilePage() {
 
     try {
       if (targetId || targetDisplayId) {
-        await fetch(`/api/register?id=${encodeURIComponent(targetId || targetDisplayId)}`, {
+        const res = await fetch(`/api/register?id=${encodeURIComponent(targetId || targetDisplayId)}`, {
           method: 'DELETE',
         });
+        const delResult = await res.json().catch(() => ({}));
+        if (!res.ok || delResult?.success === false) {
+          throw new Error(delResult?.error || 'Failed to delete profile');
+        }
       }
 
-      // Update in-memory and localStorage lists
+      // Update in-memory and localStorage lists (only remove the exact matching profile)
       const updated = registrations.filter((c) => {
-        const cId = c.id || c.profileId || c.displayId || c.registrationId;
-        const cDisp = c.displayId || c.registrationId;
-        return cId !== targetId && cDisp !== targetDisplayId;
+        const cId = c.id || c.profileId || c.displayId || c.registrationId || '';
+        const cDisp = c.displayId || c.registrationId || '';
+        const matchesId = Boolean(targetId && cId && cId === targetId);
+        const matchesDisp = Boolean(targetDisplayId && cDisp && cDisp === targetDisplayId);
+        return !matchesId && !matchesDisp;
       });
 
       setRegistrations(updated);
@@ -275,7 +287,7 @@ export default function ProfilePage() {
           if (parsed.displayId === targetDisplayId || parsed.id === targetId) {
             localStorage.removeItem('namma_matrimony_draft');
           }
-        } catch {}
+        } catch { }
       }
 
       if (activeViewCandidate && (activeViewCandidate.displayId === targetDisplayId || activeViewCandidate.id === targetId)) {
@@ -517,7 +529,7 @@ export default function ProfilePage() {
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold bg-white/10 hover:bg-white/20 px-3.5 py-1.5 rounded-full transition-all cursor-pointer border border-[#D4AF37]/50"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>{language === 'TA' ? 'எனது தனிவிவரத்திற்குத் திரும்பு' : 'Back to My Profile Dashboard'}</span>
+            <span>{language === 'TA' ? 'எனது பதிவாளர் விவரத்திற்குத் திரும்பு' : 'Back to My Profile Dashboard'}</span>
           </button>
 
           <Link
@@ -556,21 +568,12 @@ export default function ProfilePage() {
   const bridesCount = registrations.filter((c) => c.gender === 'FEMALE').length;
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#FFFDF9] flex items-center justify-center p-4">
-        <div className="text-center space-y-3">
-          <BrandLogo size="md" />
-          <p className="text-xs font-bold text-primary animate-pulse">
-            {language === 'TA' ? 'தனிவிவரம் ஏற்றப்படுகிறது...' : 'Loading Your Profile Dashboard...'}
-          </p>
-        </div>
-      </div>
-    );
+    return <ProfilePageSkeleton />;
   }
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-gray-900 font-sans pb-16">
-      
+
       {/* 1. TOP HEADER & NAVBAR */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-primary/10 shadow-xs">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
@@ -597,21 +600,6 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Notifications Button */}
-            <button
-              type="button"
-              onClick={() => setShowNotificationDrawer(true)}
-              className="relative p-2 rounded-full hover:bg-primary/5 border border-primary/20 text-primary transition-colors cursor-pointer"
-              title={language === 'TA' ? 'அறிவிப்புகள் & தகவல் கோரிக்கைகள்' : 'Notifications & Requests'}
-            >
-              <Bell className="w-4 h-4 text-[#D4AF37]" />
-              {unreadRequestsCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-amber-950 font-black text-[9px] flex items-center justify-center animate-pulse">
-                  {unreadRequestsCount}
-                </span>
-              )}
-            </button>
-
             {/* Language Switcher */}
             <button
               type="button"
@@ -647,15 +635,6 @@ export default function ProfilePage() {
                 <span>{language === 'TA' ? 'உள்நுழையவில்லை' : 'Not Logged In'}</span>
               </div>
             )}
-
-            {/* Register New Candidate CTA */}
-            <Link
-              href="/register?new=true"
-              className="bg-primary hover:bg-primary-light text-white px-3 sm:px-5 py-1.5 sm:py-2 rounded-full font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 hover:scale-[1.02] shrink-0"
-            >
-              <Heart className="w-3.5 h-3.5 fill-white shrink-0" />
-              <span>{language === 'TA' ? '+ புதிய வரன் பதிவு' : '+ Register Bride/Groom'}</span>
-            </Link>
           </div>
         </div>
       </header>
@@ -671,12 +650,12 @@ export default function ProfilePage() {
                 <Lock className="w-7 h-7 text-amber-700" />
               </div>
               <h2 className="text-xl sm:text-2xl font-serif font-black text-primary">
-                {language === 'TA' ? 'தனிவிவரத்தில் உள்நுழையவும்' : 'Log In to Thanivivaram'}
+                {language === 'TA' ? 'பதிவாளர் விவரத்தில் உள்நுழையவும்' : 'Log In to Pathivalar Vivaram'}
               </h2>
               <p className="text-xs text-gray-600 leading-relaxed max-w-sm mx-auto">
                 {language === 'TA'
-                  ? 'உங்கள் வரன்களைப் பார்வையிட, நிர்வகிக்க மற்றும் புதிய வரன் பதிவு செய்ய உங்கள் தனிவிவரத்தில் உள்நுழையவும் அல்லது புதிய கணக்கு தொடங்கவும்.'
-                  : 'Log in or sign up to your Thanivivaram account to manage profiles, register candidates, and view data requests.'}
+                  ? 'உங்கள் வரன்களைப் பார்வையிட, நிர்வகிக்க மற்றும் புதிய வரன் பதிவு செய்ய உங்கள் பதிவாளர் விவரத்தில் உள்நுழையவும் அல்லது புதிய கணக்கு தொடங்கவும்.'
+                  : 'Log in or sign up to your Pathivalar Vivaram account to manage profiles, register candidates, and view data requests.'}
               </p>
             </div>
 
@@ -690,7 +669,7 @@ export default function ProfilePage() {
                 </div>
                 <div className="text-[11px] text-amber-800 font-medium leading-relaxed">
                   {language === 'TA'
-                    ? 'தனிவிவரத்தில் உள்நுழைந்த பிறகு மட்டுமே வரன்களை நிர்வகிக்கவும், புதிய வரன் பதிவு செய்யவும் முடியும்.'
+                    ? 'பதிவாளர் விவரத்தில் உள்நுழைந்த பிறகு மட்டுமே வரன்களை நிர்வகிக்கவும், புதிய வரன் பதிவு செய்யவும் முடியும்.'
                     : 'Log in or sign up below to unlock and manage your candidate varan profiles.'}
                 </div>
               </div>
@@ -705,9 +684,8 @@ export default function ProfilePage() {
                   setAuthError('');
                   setAuthSuccessMsg('');
                 }}
-                className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  authMode === 'LOGIN' ? 'bg-primary text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
-                }`}
+                className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${authMode === 'LOGIN' ? 'bg-primary text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                  }`}
               >
                 {language === 'TA' ? 'உள்நுழைவு (Log In)' : 'Log In'}
               </button>
@@ -718,9 +696,8 @@ export default function ProfilePage() {
                   setAuthError('');
                   setAuthSuccessMsg('');
                 }}
-                className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  authMode === 'SIGNUP' ? 'bg-primary text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
-                }`}
+                className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${authMode === 'SIGNUP' ? 'bg-primary text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                  }`}
               >
                 {language === 'TA' ? 'புதிய பதிவு (Sign Up)' : 'Sign Up'}
               </button>
@@ -784,7 +761,7 @@ export default function ProfilePage() {
                   className="w-full py-3 rounded-xl bg-primary hover:bg-primary-light text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>{isSubmittingAuth ? (language === 'TA' ? 'உள்நுழைகிறது...' : 'Logging in...') : (language === 'TA' ? 'தனிவிவரத்தில் உள்நுழைக' : 'Log In to Thanivivaram')}</span>
+                  <span>{isSubmittingAuth ? (language === 'TA' ? 'உள்நுழைகிறது...' : 'Logging in...') : (language === 'TA' ? 'பதிவாளர் விவரத்தில் உள்நுழைக' : 'Log In to Pathivalar Vivaram')}</span>
                 </button>
               </form>
             ) : (
@@ -864,7 +841,7 @@ export default function ProfilePage() {
                   className="w-full py-3 rounded-xl bg-primary hover:bg-primary-light text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   <UserPlus className="w-4 h-4" />
-                  <span>{isSubmittingAuth ? (language === 'TA' ? 'பதிவாகிறது...' : 'Creating...') : (language === 'TA' ? 'தனிவிவரம் உருவாக்குக' : 'Create Thanivivaram')}</span>
+                  <span>{isSubmittingAuth ? (language === 'TA' ? 'பதிவாகிறது...' : 'Creating...') : (language === 'TA' ? 'பதிவாளர் விவரம் உருவாக்குக' : 'Create Pathivalar Vivaram')}</span>
                 </button>
               </form>
             )}
@@ -877,414 +854,403 @@ export default function ProfilePage() {
             <div className="bg-gradient-to-br from-primary via-[#580016] to-primary text-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 shadow-xl border-2 border-[#D4AF37]/50 relative overflow-hidden">
               <div className="absolute top-0 right-0 -mr-12 -mt-12 w-48 h-48 bg-[#D4AF37]/20 rounded-full blur-2xl pointer-events-none"></div>
 
-              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
-                <div className="flex items-start sm:items-center gap-3.5 sm:gap-5">
-                  <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-white/10 backdrop-blur-md border-2 border-[#D4AF37] flex items-center justify-center shrink-0 shadow-lg text-[#F3E5AB]">
-                    <Users className="w-7 h-7 sm:w-10 sm:h-10 text-[#D4AF37]" />
+              <div className="relative z-10 row align-items-center g-3 g-lg-4">
+                <div className="col-12 col-lg-8">
+                  <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-white/10 backdrop-blur-md border-2 border-[#D4AF37] flex items-center justify-center shrink-0 shadow-lg text-[#F3E5AB]">
+                    <Users className="w-6 h-6 sm:w-8 sm:h-8 text-[#D4AF37]" />
                   </div>
 
-                  <div className="space-y-1 sm:space-y-1.5">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/25 text-[#F3E5AB] text-[11px] font-bold border border-[#D4AF37]/40">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                      <span>{language === 'TA' ? 'உறுதிசெய்யப்பட்ட தனிவிவரம்' : 'Verified User Account'}</span>
-                    </div>
-
-                    <h1 className="text-xl sm:text-3xl font-serif font-black tracking-tight text-white">
-                      {thanivivaramUser?.username ? `${thanivivaramUser.username} - ` : ''}{language === 'TA' ? 'எனது தனிவிவரம்' : 'My Thanivivaram'}
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <h1 className="text-base sm:text-lg md:text-xl font-serif font-black tracking-tight text-white flex flex-wrap items-center gap-2">
+                      <span>{thanivivaramUser?.username ? `${thanivivaramUser.username} - ` : ''}{language === 'TA' ? 'எனது பதிவாளர் விவரம்' : 'My Pathivalar Vivaram'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditAccountUsername(thanivivaramUser?.username || '');
+                          setEditAccountPassword('');
+                          setEditAccountError('');
+                          setShowEditAccountModal(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 text-[11px] font-bold transition-all cursor-pointer shrink-0"
+                        title={language === 'TA' ? 'பதிவாளர் விவரத்தைத் திருத்து' : 'Edit Pathivalar Vivaram'}
+                      >
+                        <Edit3 className="w-3 h-3 text-[#D4AF37]" />
+                        <span>{language === 'TA' ? 'திருத்து' : 'Edit'}</span>
+                      </button>
                     </h1>
 
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-rose-100 font-medium">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-rose-100 font-medium">
                       {userMobile && (
-                        <span className="flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
-                          <Phone className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span className="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
+                          <Phone className="w-3 h-3 text-[#D4AF37]" />
                           <span className="font-mono font-bold">+91 {userMobile}</span>
                         </span>
                       )}
-                      <span className="flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
-                        <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span className="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
+                        <Sparkles className="w-3 h-3 text-[#D4AF37]" />
                         <span>{language === 'TA' ? '100% இலவச சமூக சேவை' : '100% Free Initiative'}</span>
                       </span>
                     </div>
                   </div>
+                  </div>
                 </div>
 
                 {/* Quick Actions in Banner */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                <div className="col-12 col-lg-4 d-flex justify-content-start justify-content-lg-end">
                   <Link
                     href="/register?new=true"
-                    className="bg-[#D4AF37] hover:bg-[#c49f2e] text-gray-900 px-5 py-3 rounded-full font-extrabold text-xs sm:text-sm shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.02] cursor-pointer"
+                    className="w-full sm:w-auto bg-[#D4AF37] hover:bg-[#c49f2e] text-gray-900 px-4 py-2.5 rounded-full font-extrabold text-xs shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-1.5 hover:scale-[1.02] cursor-pointer whitespace-nowrap"
                   >
                     <PlusCircle className="w-4 h-4 text-gray-900 shrink-0" />
                     <span>{language === 'TA' ? '+ புதிய வரன் பதிவு செய்க' : '+ Register New Bride/Groom'}</span>
                   </Link>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPhoneModal(true)}
-                    className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-3 rounded-full font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Search className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>{language === 'TA' ? 'வேறு தொலைபேசி எண்' : 'Search / Switch Phone'}</span>
-                  </button>
                 </div>
               </div>
             </div>
           </div>
 
-      {/* 3. CANDIDATE REGISTRATIONS SECTION (N PATHIVUGAL) */}
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
+          {/* 3. CANDIDATE REGISTRATIONS SECTION (N PATHIVUGAL) */}
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
 
-        {/* NOTIFICATIONS & DATA ACCESS REQUESTS CARD */}
-        <div
-          onClick={() => setShowNotificationDrawer(true)}
-          className="bg-gradient-to-r from-amber-50 via-orange-50/40 to-amber-50 hover:from-amber-100/70 hover:to-orange-100/70 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 shadow-xs transition-all cursor-pointer flex items-center justify-between gap-4 group"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-md relative group-hover:scale-105 transition-transform">
-              <Bell className="w-6 h-6 text-white" />
-              {unreadRequestsCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white font-black text-[10px] flex items-center justify-center animate-bounce">
-                  {unreadRequestsCount}
-                </span>
-              )}
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-serif font-black text-sm sm:text-base text-gray-900 truncate">
-                {language === 'TA' ? 'புதிய தகவல் கோரிக்கைகள் & அறிவிப்புகள் (Data Access Requests)' : 'Data Access Requests & Notifications'}
-              </h3>
-              <p className="text-xs text-amber-950 font-medium mt-0.5">
-                {unreadRequestsCount > 0
-                  ? (language === 'TA' ? `🔔 ${unreadRequestsCount} புதிய தகவல் கோரிக்கை நிலுவையில் உள்ளது (ஒப்புதல் அளிக்க கிளிக் செய்க)` : `${unreadRequestsCount} new request(s) awaiting your approval`)
-                  : (language === 'TA' ? 'பார்வையாளர்கள் உங்கள் தொடர்பு எண் மற்றும் புகைப்படத்தை அணுக கோரியுள்ள விவரங்களை இங்கே நிர்வகிக்கலாம்.' : 'Manage phone & photo access requests received from prospective matches.')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 text-amber-950 font-bold text-xs shrink-0 group-hover:bg-amber-500/25 transition-colors">
-            <span>{language === 'TA' ? 'பார்வையிடுக' : 'View Requests'}</span>
-            <ChevronRight className="w-4 h-4 text-amber-800" />
-          </div>
-        </div>
-        
-        {/* Section Header with Stats and Filters */}
-        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-primary/15 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg sm:text-2xl font-black text-primary font-serif flex items-center gap-2">
-              <span>{language === 'TA' ? 'பதிவு செய்யப்பட்ட வரன்கள்' : 'Registered Candidate Profiles'}</span>
-              <span className="text-xs sm:text-sm font-sans font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded-full">
-                {registrations.length} {language === 'TA' ? 'பதிவுகள்' : 'Registrations'}
-              </span>
-            </h2>
-            <p className="text-xs text-gray-600 mt-1">
-              {language === 'TA'
-                ? 'உங்கள் கணக்கில் நீங்கள் பதிவு செய்துள்ள அனைத்து மணமகன் மற்றும் மணமகள் விவரங்கள் கீழே உள்ளன.'
-                : 'All bride and groom candidates registered under your account are listed below.'}
-            </p>
-          </div>
-
-          {/* Filter Tabs */}
-          <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => setSelectedFilter('ALL')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedFilter === 'ALL'
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
+            {/* NOTIFICATIONS & DATA ACCESS REQUESTS CARD */}
+            <div
+              onClick={() => setShowNotificationDrawer(true)}
+              className="bg-gradient-to-r from-amber-50 via-orange-50/40 to-amber-50 hover:from-amber-100/70 hover:to-orange-100/70 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 shadow-xs transition-all cursor-pointer group"
             >
-              {language === 'TA' ? 'அனைத்தும்' : 'All'} ({registrations.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedFilter('MALE')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedFilter === 'MALE'
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
-            >
-              {language === 'TA' ? 'மணமகன்' : 'Grooms'} ({groomsCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedFilter('FEMALE')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedFilter === 'FEMALE'
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
-            >
-              {language === 'TA' ? 'மணமகள்' : 'Brides'} ({bridesCount})
-            </button>
-          </div>
-        </div>
-
-        {/* 4. CANDIDATES LIST GRID */}
-        {filteredList.length === 0 ? (
-          /* EMPTY STATE */
-          <div className="bg-white rounded-3xl border-2 border-dashed border-primary/20 p-8 sm:p-12 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
-              <Users className="w-8 h-8 text-[#D4AF37]" />
-            </div>
-
-            <div className="max-w-md mx-auto">
-              <h3 className="text-xl font-bold text-primary font-serif">
-                {language === 'TA' ? 'வரன் பதிவுகள் எதுவும் இல்லை' : 'No Candidate Registrations Found'}
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 mt-2 leading-relaxed">
-                {language === 'TA'
-                  ? 'உங்கள் தனிவிவரத்தில் எத்தனை வரன்களை வேண்டுமானாலும் (மகன், மகள், சகோதரர், சகோதரி, அல்லது சுயவிவரம்) முற்றிலும் இலவசமாகப் பதிவு செய்யலாம்.'
-                  : 'You can register multiple candidates (Son, Daughter, Brother, Sister, Self, or Relative) under this account for free.'}
-              </p>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link
-                href="/register?new=true"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-light text-white py-3 px-6 rounded-full font-bold text-sm shadow-md transition-all cursor-pointer"
-              >
-                <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
-                <span>{language === 'TA' ? '+ முதல் வரனைப் பதிவு செய்க' : '+ Register First Candidate Now'}</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => setShowPhoneModal(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 py-3 px-5 rounded-full font-bold text-xs sm:text-sm transition-all cursor-pointer"
-              >
-                <Search className="w-4 h-4 text-primary" />
-                <span>{language === 'TA' ? 'ஏற்கனவே உள்ள பதிவுகளைக் கண்டறிக' : 'Find Existing Registrations'}</span>
-              </button>
-
-              <Link
-                href="/"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-primary/5 hover:bg-primary/10 text-primary border border-primary/20 py-3 px-5 rounded-full font-bold text-xs sm:text-sm transition-all cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4 text-primary" />
-                <span>{language === 'TA' ? 'முகப்புக்குத் திரும்பு' : 'Back to Home'}</span>
-              </Link>
-            </div>
-          </div>
-        ) : (
-          /* CANDIDATE CARDS GRID */
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            {filteredList.map((candidate, idx) => {
-              const cDisplayId = candidate.displayId || candidate.registrationId || candidate.refId || `NM-000${idx + 1}`;
-              const cName = candidate.fullName || candidate.name || 'பெயர் குறிப்பிடப்படவில்லை';
-              const isBride = candidate.gender === 'FEMALE';
-              const cAge = calculateAge(candidate.dob) || candidate.age;
-              const cHeight = formatHeight(candidate.heightCm || candidate.height);
-              const cPhoto = candidate.photoUrl || candidate.profilePhotoUrl;
-              const cRelationship = candidate.profileFor || 'SELF';
-
-              // Map relationship tag
-              const relationshipLabel = {
-                SON: language === 'TA' ? 'மகன் (Son)' : 'Son',
-                DAUGHTER: language === 'TA' ? 'மகள் (Daughter)' : 'Daughter',
-                SELF: language === 'TA' ? 'சுயவிவரம் (Self)' : 'Self',
-                BROTHER: language === 'TA' ? 'சகோதரர் (Brother)' : 'Brother',
-                SISTER: language === 'TA' ? 'சகோதரி (Sister)' : 'Sister',
-                RELATIVE: language === 'TA' ? 'உறவினர் (Relative)' : 'Relative',
-              }[cRelationship as string] || (language === 'TA' ? 'வரன்' : 'Candidate');
-
-              return (
-                <div
-                  key={candidate.id || cDisplayId}
-                  className="bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/20 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
-                >
-                  {/* Top Header Row of Card */}
-                  <div className="bg-gradient-to-r from-primary/10 via-[#FFFDF9] to-primary/5 px-4 sm:px-6 py-3 border-b border-primary/10 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide border ${
-                        isBride
-                          ? 'bg-rose-100 text-rose-800 border-rose-300'
-                          : 'bg-blue-100 text-blue-800 border-blue-300'
-                      }`}>
-                        {isBride ? (language === 'TA' ? 'மணமகள் (Bride)' : 'Bride') : (language === 'TA' ? 'மணமகன் (Groom)' : 'Groom')}
-                      </span>
-                      <span className="text-[11px] font-bold text-gray-600 bg-white px-2 py-0.5 rounded-full border border-gray-200">
-                        {relationshipLabel}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-mono font-black text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
-                        {cDisplayId}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Body: Candidate Details & Photo */}
-                  <div className="p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:gap-5">
-                    
-                    {/* Candidate Photo / Avatar Thumbnail */}
-                    <div className="shrink-0 mx-auto sm:mx-0">
-                      <div className="w-24 h-28 sm:w-28 sm:h-32 rounded-xl sm:rounded-2xl border-2 border-[#D4AF37]/60 overflow-hidden shadow-sm bg-[#FAF6F0] relative flex items-center justify-center">
-                        {cPhoto ? (
-                          <>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={cPhoto}
-                              alt={cName}
-                              className="w-full h-full object-cover"
-                            />
-                            <div className="absolute inset-0 bg-primary/5 pointer-events-none flex items-center justify-center">
-                              <span className="text-[9px] text-white/90 bg-black/40 px-1 py-0.5 rounded backdrop-blur-xs font-bold uppercase tracking-wider">
-                                {BRANDING.brandName}
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-center p-2 text-primary/60">
-                            <User className="w-10 h-10 mx-auto text-[#D4AF37]" />
-                            <span className="text-[10px] font-bold text-gray-500 block mt-1">
-                              {language === 'TA' ? 'புகைப்படம் இல்லை' : 'No Photo'}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Candidate Specs Info */}
-                    <div className="flex-1 space-y-2">
-                      <div>
-                        <h3 className="text-base sm:text-lg font-black text-primary font-serif">
-                          {cName}
-                        </h3>
-                        <p className="text-xs font-bold text-gray-700">
-                          {candidate.caste || (language === 'TA' ? 'அனைத்து தமிழ் சமூகம்' : 'All Tamil Communities')} {candidate.koottam || candidate.kootam ? `• ${candidate.koottam || candidate.kootam}` : ''}
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs text-gray-600 pt-1">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span>{cAge ? `${cAge} வயது` : 'வயது குறிக்கப்படவில்லை'}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="truncate">{candidate.city || 'Tamil Nadu'}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                          <span className="truncate">{candidate.rasi || '-'} • {candidate.nakshatra || candidate.nakshatram || '-'}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Briefcase className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="truncate">
-                            {(() => {
-                              const isBiz = String(candidate.workNature).toUpperCase().includes('BUSINESS');
-                              const role = candidate.designation || (isBiz ? (language === 'TA' ? 'சொந்த தொழில்' : 'Business') : '');
-                              const comp = candidate.companyName || candidate.organisation || '';
-                              return role ? (comp ? `${role} @ ${comp}` : role) : (comp || (candidate.workNature && candidate.workNature !== 'PRIVATE' ? candidate.workNature : (language === 'TA' ? 'பணியில்' : 'Employed')));
-                            })()}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="pt-1 flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                          <span>{language === 'TA' ? 'சரிபார்க்கப்பட்டது' : 'Verified'}</span>
+              <div className="row align-items-center g-3">
+                <div className="col-12 col-md-8 col-lg-9">
+                  <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-md relative group-hover:scale-105 transition-transform">
+                      <Bell className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+                      {unreadRequestsCount > 0 && (
+                        <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white font-black text-[10px] flex items-center justify-center animate-bounce">
+                          {unreadRequestsCount}
                         </span>
-                        {cHeight && (
-                          <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {cHeight}
-                          </span>
-                        )}
-                      </div>
+                      )}
                     </div>
-                  </div>
-
-                  {/* 4 ACTION BUTTONS FOR EACH CANDIDATE */}
-                  <div className="bg-[#FFFDF9] border-t border-primary/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCandidateView(candidate)}
-                      className="bg-primary hover:bg-primary-light text-white px-3.5 sm:px-4 py-2 rounded-full font-bold text-xs shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>{language === 'TA' ? 'பயோடேட்டா காண்க' : 'View Akshayam Biodata'}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    </button>
-
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      {/* WhatsApp Share */}
-                      <button
-                        type="button"
-                        onClick={() => handleCardWhatsAppShare(candidate)}
-                        className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 p-2 rounded-full transition-all cursor-pointer"
-                        title="Share on WhatsApp"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-
-                      {/* Print Biodata */}
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await handleOpenCandidateView(candidate);
-                          setTimeout(() => window.print(), 300);
-                        }}
-                        className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 p-2 rounded-full transition-all cursor-pointer"
-                        title="Print Biodata"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-primary" />
-                      </button>
-
-                      {/* Edit Candidate */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          localStorage.setItem('namma_matrimony_draft', JSON.stringify(candidate));
-                          window.location.href = `/register?edit=${cDisplayId}`;
-                        }}
-                        className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 p-2 rounded-full transition-all cursor-pointer"
-                        title="Edit Details"
-                      >
-                        <Edit3 className="w-3.5 h-3.5 text-gray-700" />
-                      </button>
-
-                      {/* Delete Candidate */}
-                      <button
-                        type="button"
-                        onClick={() => setCandidateToDelete(candidate)}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 p-2 rounded-full transition-all cursor-pointer hover:scale-105 shadow-2xs"
-                        title={language === 'TA' ? 'வரன் பதிவை நீக்குக' : 'Delete Profile'}
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                      </button>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-serif font-black text-sm sm:text-base text-gray-900 leading-snug">
+                        {language === 'TA' ? 'புதிய தகவல் கோரிக்கைகள் & அறிவிப்புகள் (Data Access Requests)' : 'Data Access Requests & Notifications'}
+                      </h3>
+                      <p className="text-xs text-amber-950 font-medium mt-1 leading-relaxed">
+                        {unreadRequestsCount > 0
+                          ? (language === 'TA' ? `🔔 ${unreadRequestsCount} புதிய தகவல் கோரிக்கை நிலுவையில் உள்ளது (ஒப்புதல் அளிக்க கிளிக் செய்க)` : `${unreadRequestsCount} new request(s) awaiting your approval`)
+                          : (language === 'TA' ? 'பார்வையாளர்கள் உங்கள் தொடர்பு எண் மற்றும் புகைப்படத்தை அணுக கோரியுள்ள விவரங்களை இங்கே நிர்வகிக்கலாம்.' : 'Manage phone & photo access requests received from prospective matches.')}
+                      </p>
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
 
-        {/* 5. COMMUNITY ASSURANCE FOOTER BANNER */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl border border-primary/15 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h4 className="text-sm sm:text-base font-bold text-primary font-serif flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{language === 'TA' ? '100% இலவச வரன் பதிவு மற்றும் பாதுகாப்பு' : '100% Free Registration & Privacy Protection'}</span>
-            </h4>
-            <p className="text-xs text-gray-600 max-w-xl">
-              {language === 'TA'
-                ? 'உங்கள் தொலைபேசி எண் மற்றும் முகவரி விவரங்கள் உங்கள் அனுமதியின்றி யாருக்கும் பகிரப்படாது.'
-                : 'Your contact numbers and house address are protected with strict privacy settings.'}
-            </p>
-          </div>
+                <div className="col-12 col-md-4 col-lg-3 d-flex justify-content-start justify-content-md-end">
+                  <div className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 text-amber-950 font-bold text-xs shrink-0 group-hover:bg-amber-500/25 transition-colors whitespace-nowrap">
+                    <span>{language === 'TA' ? 'பார்வையிடுக' : 'View Requests'}</span>
+                    <ChevronRight className="w-4 h-4 text-amber-800" />
+                  </div>
+                </div>
+              </div>
+            </div>
 
-          <Link
-            href="/register?new=true"
-            className="inline-flex items-center justify-center gap-1.5 bg-primary hover:bg-primary-light text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-md transition-all shrink-0 cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
-            <span>{language === 'TA' ? '+ மற்றொரு வரன் பதிவு செய்க' : '+ Register Another Candidate'}</span>
-          </Link>
-        </div>
-      </div>
+            {/* Section Header with Stats and Filters */}
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-primary/15 shadow-xs">
+              <div className="row align-items-center g-3">
+                <div className="col-12 col-lg-7">
+                  <h2 className="text-lg sm:text-2xl font-black text-primary font-serif flex flex-wrap items-center gap-2">
+                    <span>{language === 'TA' ? 'பதிவு செய்யப்பட்ட வரன்கள்' : 'Registered Candidate Profiles'}</span>
+                    <span className="text-xs sm:text-sm font-sans font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                      {registrations.length} {language === 'TA' ? 'பதிவுகள்' : 'Registrations'}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                    {language === 'TA'
+                      ? 'உங்கள் கணக்கில் நீங்கள் பதிவு செய்துள்ள அனைத்து மணமகன் மற்றும் மணமகள் விவரங்கள் கீழே உள்ளன.'
+                      : 'All bride and groom candidates registered under your account are listed below.'}
+                  </p>
+                </div>
+
+                {/* Filter Tabs */}
+                <div className="col-12 col-lg-5 d-flex justify-content-start justify-content-lg-end">
+                  <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFilter('ALL')}
+                      className={`px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap text-center ${selectedFilter === 'ALL'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-gray-700 hover:text-gray-900'
+                        }`}
+                    >
+                      {language === 'TA' ? 'அனைத்தும்' : 'All'} ({registrations.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFilter('MALE')}
+                      className={`px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap text-center ${selectedFilter === 'MALE'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-gray-700 hover:text-gray-900'
+                        }`}
+                    >
+                      {language === 'TA' ? 'மணமகன்' : 'Grooms'} ({groomsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFilter('FEMALE')}
+                      className={`px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap text-center ${selectedFilter === 'FEMALE'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-gray-700 hover:text-gray-900'
+                        }`}
+                    >
+                      {language === 'TA' ? 'மணமகள்' : 'Brides'} ({bridesCount})
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. CANDIDATES LIST GRID */}
+            {filteredList.length === 0 ? (
+              /* EMPTY STATE */
+              <div className="bg-white rounded-3xl border-2 border-dashed border-primary/20 p-8 sm:p-12 text-center space-y-4">
+                <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                  <Users className="w-8 h-8 text-[#D4AF37]" />
+                </div>
+
+                <div className="max-w-md mx-auto">
+                  <h3 className="text-xl font-bold text-primary font-serif">
+                    {language === 'TA' ? 'வரன் பதிவுகள் எதுவும் இல்லை' : 'No Candidate Registrations Found'}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-gray-600 mt-2 leading-relaxed">
+                    {language === 'TA'
+                      ? 'உங்கள் பதிவாளர் விவரத்தில் எத்தனை வரன்களை வேண்டுமானாலும் (மகன், மகள், சகோதரர், சகோதரி, அல்லது சுயவிவரம்) முற்றிலும் இலவசமாகப் பதிவு செய்யலாம்.'
+                      : 'You can register multiple candidates (Son, Daughter, Brother, Sister, Self, or Relative) under this account for free.'}
+                  </p>
+                </div>
+
+                <div className="pt-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-2.5 sm:gap-3">
+                  <Link
+                    href="/register?new=true"
+                    className="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-light text-white h-11 px-5 rounded-full font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <PlusCircle className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                    <span>{language === 'TA' ? '+ முதல் வரனைப் பதிவு செய்க' : '+ Register First Candidate Now'}</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowPhoneModal(true)}
+                    className="inline-flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 h-11 px-5 rounded-full font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Search className="w-4 h-4 text-primary shrink-0" />
+                    <span>{language === 'TA' ? 'ஏற்கனவே உள்ள பதிவுகளைக் கண்டறிக' : 'Find Existing Registrations'}</span>
+                  </button>
+
+                  <Link
+                    href="/"
+                    className="inline-flex items-center justify-center gap-2 bg-primary/5 hover:bg-primary/10 text-primary border border-primary/20 h-11 px-5 rounded-full font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowLeft className="w-4 h-4 text-primary shrink-0" />
+                    <span>{language === 'TA' ? 'முகப்புக்குத் திரும்பு' : 'Back to Home'}</span>
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              /* CANDIDATE CARDS GRID */
+              <div className="row g-3 g-md-4">
+                {filteredList.map((candidate, idx) => {
+                  const cDisplayId = candidate.displayId || candidate.registrationId || candidate.refId || `NM-000${idx + 1}`;
+                  const cName = candidate.fullName || candidate.name || 'பெயர் குறிப்பிடப்படவில்லை';
+                  const isBride = candidate.gender === 'FEMALE';
+                  const cAge = calculateAge(candidate.dob) || candidate.age;
+                  const cHeight = formatHeight(candidate.heightCm || candidate.height);
+                  const cPhoto = candidate.photoUrl || candidate.profilePhotoUrl;
+                  const cRelationship = candidate.profileFor || 'SELF';
+
+                  // Map relationship tag
+                  const relationshipLabel = {
+                    SON: language === 'TA' ? 'மகன் (Son)' : 'Son',
+                    DAUGHTER: language === 'TA' ? 'மகள் (Daughter)' : 'Daughter',
+                    SELF: language === 'TA' ? 'சுயவிவரம் (Self)' : 'Self',
+                    BROTHER: language === 'TA' ? 'சகோதரர் (Brother)' : 'Brother',
+                    SISTER: language === 'TA' ? 'சகோதரி (Sister)' : 'Sister',
+                    RELATIVE: language === 'TA' ? 'உறவினர் (Relative)' : 'Relative',
+                  }[cRelationship as string] || (language === 'TA' ? 'வரன்' : 'Candidate');
+
+                  return (
+                    <div
+                      key={candidate.id || cDisplayId}
+                      className="col-12 col-md-6"
+                    >
+                    <div
+                      className="h-100 bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/20 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
+                    >
+                      {/* Top Header Row of Card */}
+                      <div className="bg-gradient-to-r from-primary/10 via-[#FFFDF9] to-primary/5 px-4 sm:px-6 py-3 border-b border-primary/10 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide border whitespace-nowrap ${isBride
+                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                            : 'bg-blue-100 text-blue-800 border-blue-300'
+                            }`}>
+                            {isBride ? (language === 'TA' ? 'மணமகள் (Bride)' : 'Bride') : (language === 'TA' ? 'மணமகன் (Groom)' : 'Groom')}
+                          </span>
+                          <span className="text-[11px] font-bold text-gray-600 bg-white px-2 py-0.5 rounded-full border border-gray-200 whitespace-nowrap">
+                            {relationshipLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-mono font-black text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20 whitespace-nowrap">
+                            {cDisplayId}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Body: Candidate Details & Photo */}
+                      <div className="p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:gap-5">
+
+                        {/* Candidate Photo / Avatar Thumbnail */}
+                        <div className="shrink-0 mx-auto sm:mx-0">
+                          <div className="w-24 h-28 sm:w-28 sm:h-32 rounded-xl sm:rounded-2xl border-2 border-[#D4AF37]/60 overflow-hidden shadow-sm bg-[#FAF6F0] relative flex items-center justify-center">
+                            {cPhoto ? (
+                              <>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={cPhoto}
+                                  alt={cName}
+                                  className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-0 bg-primary/5 pointer-events-none flex items-center justify-center">
+                                  <span className="text-[9px] text-white/90 bg-black/40 px-1 py-0.5 rounded backdrop-blur-xs font-bold uppercase tracking-wider">
+                                    {BRANDING.brandName}
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-center p-2 text-primary/60">
+                                <User className="w-10 h-10 mx-auto text-[#D4AF37]" />
+                                <span className="text-[10px] font-bold text-gray-500 block mt-1">
+                                  {language === 'TA' ? 'புகைப்படம் இல்லை' : 'No Photo'}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Candidate Specs Info */}
+                        <div className="flex-1 space-y-2">
+                          <div>
+                            <h3 className="text-base sm:text-lg font-black text-primary font-serif">
+                              {cName}
+                            </h3>
+                            <p className="text-xs font-bold text-gray-700">
+                              {candidate.caste || (language === 'TA' ? 'அனைத்து தமிழ் சமூகம்' : 'All Tamil Communities')} {candidate.koottam || candidate.kootam ? `• ${candidate.koottam || candidate.kootam}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs text-gray-600 pt-1">
+                            <div className="flex items-center gap-1.5">
+                              <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span>{cAge ? `${cAge} வயது` : 'வயது குறிக்கப்படவில்லை'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="truncate">{candidate.city || 'Tamil Nadu'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                              <span className="truncate">{candidate.rasi || '-'} • {candidate.nakshatra || candidate.nakshatram || '-'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Briefcase className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="truncate">
+                                {(() => {
+                                  const isBiz = String(candidate.workNature).toUpperCase().includes('BUSINESS');
+                                  const role = candidate.designation || (isBiz ? (language === 'TA' ? 'சொந்த தொழில்' : 'Business') : '');
+                                  const comp = candidate.companyName || candidate.organisation || '';
+                                  return role ? (comp ? `${role} @ ${comp}` : role) : (comp || (candidate.workNature && candidate.workNature !== 'PRIVATE' ? candidate.workNature : (language === 'TA' ? 'பணியில்' : 'Employed')));
+                                })()}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="pt-1 flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                              <span>{language === 'TA' ? 'சரிபார்க்கப்பட்டது' : 'Verified'}</span>
+                            </span>
+                            {cHeight && (
+                              <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
+                                {cHeight}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 4 ACTION BUTTONS FOR EACH CANDIDATE */}
+                      <div className="bg-[#FFFDF9] border-t border-primary/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCandidateView(candidate)}
+                          className="bg-primary hover:bg-primary-light text-white px-3.5 sm:px-4 py-2 rounded-full font-bold text-xs shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>{language === 'TA' ? 'பயோடேட்டா காண்க' : 'View Akshayam Biodata'}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        </button>
+
+                        <div className="flex items-center gap-1.5 sm:gap-2">
+                          {/* WhatsApp Share */}
+                          <button
+                            type="button"
+                            onClick={() => handleCardWhatsAppShare(candidate)}
+                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 p-2 rounded-full transition-all cursor-pointer"
+                            title="Share on WhatsApp"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Print Biodata */}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await handleOpenCandidateView(candidate);
+                              setTimeout(() => window.print(), 300);
+                            }}
+                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 p-2 rounded-full transition-all cursor-pointer"
+                            title="Print Biodata"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-primary" />
+                          </button>
+
+                          {/* Edit Candidate */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              localStorage.setItem('namma_matrimony_draft', JSON.stringify(candidate));
+                              window.location.href = `/register?edit=${cDisplayId}`;
+                            }}
+                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 p-2 rounded-full transition-all cursor-pointer"
+                            title="Edit Details"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-gray-700" />
+                          </button>
+
+                          {/* Delete Candidate */}
+                          <button
+                            type="button"
+                            onClick={() => setCandidateToDelete(candidate)}
+                            className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 p-2 rounded-full transition-all cursor-pointer hover:scale-105 shadow-2xs"
+                            title={language === 'TA' ? 'வரன் பதிவை நீக்குக' : 'Delete Profile'}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </>
       )}
 
@@ -1376,6 +1342,117 @@ export default function ProfilePage() {
         language={language}
         onActionComplete={() => checkUnreadRequests(userMobile)}
       />
+
+      {/* 10. EDIT PATHIVALAR VIVARAM MODAL */}
+      {showEditAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setEditAccountError('');
+              const trimmed = editAccountUsername.trim();
+              if (trimmed.length < 2) {
+                setEditAccountError(language === 'TA' ? 'பயனர் பெயர் குறைந்தது 2 எழுத்துக்கள் தேவை' : 'Username must be at least 2 characters');
+                return;
+              }
+              if (editAccountPassword.trim() && editAccountPassword.trim().length < 4) {
+                setEditAccountError(language === 'TA' ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் தேவை' : 'Password must be at least 4 characters');
+                return;
+              }
+              setIsSavingAccount(true);
+              try {
+                const effMob = userMobile || thanivivaramUser?.mobile || '';
+                const res = await fetch('/api/user/auth', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'update_account',
+                    mobile: effMob,
+                    oldUsername: thanivivaramUser?.username || '',
+                    username: trimmed,
+                    ...(editAccountPassword.trim() ? { newPassword: editAccountPassword.trim() } : {}),
+                  }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data?.success) {
+                  setEditAccountError(data?.error || 'Failed to update account');
+                  return;
+                }
+                const savedName = data?.user?.username || trimmed;
+                const savedMob = data?.user?.mobile || effMob;
+                localStorage.setItem('namma_thanivivaram_username', savedName);
+                localStorage.setItem('namma_user_name', savedName);
+                setThanivivaramUser({ username: savedName, mobile: savedMob });
+                try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
+                setShowEditAccountModal(false);
+              } catch {
+                setEditAccountError(language === 'TA' ? 'சேவையகப் பிழை' : 'Server error');
+              } finally {
+                setIsSavingAccount(false);
+              }
+            }}
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border-2 border-[#D4AF37]/40 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+              <h3 className="text-base font-black text-primary font-serif flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-[#D4AF37]" />
+                <span>{language === 'TA' ? 'பதிவாளர் விவரம் திருத்து' : 'Edit Pathivalar Vivaram'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowEditAccountModal(false)}
+                className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  {language === 'TA' ? 'பயனர் பெயர்' : 'Username'}
+                </label>
+                <input
+                  type="text"
+                  value={editAccountUsername}
+                  onChange={(e) => setEditAccountUsername(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  {language === 'TA' ? 'புதிய கடவுச்சொல் (தேவைப்பட்டால்)' : 'New Password (Optional)'}
+                </label>
+                <input
+                  type="password"
+                  value={editAccountPassword}
+                  onChange={(e) => setEditAccountPassword(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                />
+              </div>
+              {editAccountError && (
+                <p className="text-xs font-bold text-rose-600">{editAccountError}</p>
+              )}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowEditAccountModal(false)}
+                className="flex-1 py-2.5 rounded-full border border-gray-300 text-gray-700 font-bold text-xs cursor-pointer"
+              >
+                {language === 'TA' ? 'ரத்து' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingAccount}
+                className="flex-1 py-2.5 rounded-full bg-primary hover:bg-primary-light text-white font-bold text-xs cursor-pointer disabled:opacity-60"
+              >
+                {isSavingAccount ? '...' : (language === 'TA' ? 'சேமி' : 'Save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

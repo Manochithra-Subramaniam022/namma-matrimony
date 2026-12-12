@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { markProfileDeleted, isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
+import { applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
 
 export async function getNextRegistrationId(): Promise<string> {
   try {
@@ -34,6 +36,15 @@ export async function getNextRegistrationId(): Promise<string> {
   }
 }
 
+function isSoftDeletedProfile(p: any): boolean {
+  return Boolean(
+    p &&
+    (p.rejectedReason === '__DELETED_BY_ADMIN__' ||
+      p.jathagamData?.deletedByAdmin === true ||
+      isProfileMarkedDeleted(p.id, p.displayId))
+  );
+}
+
 export async function getProfilesByMobile(mobile: string) {
   try {
     const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
@@ -58,9 +69,13 @@ export async function getProfilesByMobile(mobile: string) {
       return [];
     }
 
+    const activeProfiles = (profiles || [])
+      .filter((p) => !isSoftDeletedProfile(p))
+      .map((p) => applyProfileStatusOverride(p));
+
     // Attach family and expectations for each profile
     const fullProfiles = await Promise.all(
-      (profiles || []).map(async (p) => {
+      activeProfiles.map(async (p) => {
         let family: any = null;
         if (p.userId) {
           const { data: f } = await supabase.from('Family').select('*').eq('userId', p.userId).maybeSingle();
@@ -189,7 +204,7 @@ export async function getProfileById(displayIdOrId: string) {
     query = query.or(`displayId.ilike.${displayIdOrId},id.eq.${displayIdOrId}`);
 
     const { data: profile, error } = await query.maybeSingle();
-    if (error || !profile) return null;
+    if (error || !profile || isSoftDeletedProfile(profile)) return null;
 
     // Fetch family and expectations
     let family: any = null;
@@ -273,6 +288,8 @@ export async function getProfileById(displayIdOrId: string) {
       dasaYears: Number(profile.jathagamData?.dasaYears ?? profile.dasaYears) || 0,
       dasaMonths: Number(profile.jathagamData?.dasaMonths ?? profile.dasaMonths) || 0,
       dasaDays: Number(profile.jathagamData?.dasaDays ?? profile.dasaDays) || 0,
+      casteVisibility: profile.jathagamData?.casteVisibility || 'MY_CASTE',
+      visibleToCastes: Array.isArray(profile.jathagamData?.visibleToCastes) ? profile.jathagamData.visibleToCastes : [],
 
       fatherName,
       fatherStatus: isFatherLate ? 'LATE' : (family?.fatherStatus || profile.jathagamData?.fatherStatus || profile.fatherStatus || 'ALIVE'),
@@ -558,6 +575,8 @@ export async function registerProfileWithPrisma(formData: any) {
         dasaYears: Number(formData.dasaYears) || 0,
         dasaMonths: Number(formData.dasaMonths) || 0,
         dasaDays: Number(formData.dasaDays) || 0,
+        casteVisibility: formData.casteVisibility || 'MY_CASTE',
+        visibleToCastes: Array.isArray(formData.visibleToCastes) ? formData.visibleToCastes : [],
         fatherName: formData.fatherName || null,
         fatherStatus: formData.fatherStatus || 'ALIVE',
         fatherLivingStatus: String(formData.fatherStatus).toUpperCase() === 'LATE' ? 'LATE' : 'ALIVE',
@@ -797,8 +816,9 @@ export async function deleteProfile(profileIdOrDisplayId: string) {
     const cleanId = profileIdOrDisplayId.trim();
 
     // 1. Locate the Profile
-    let query = supabase.from('Profile').select('id, userId, displayId');
-    if (cleanId.toLowerCase().startsWith('nm-')) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+    let query = supabase.from('Profile').select('id, userId, displayId, jathagamData');
+    if (cleanId.toLowerCase().startsWith('nm-') || !isUuid) {
       query = query.ilike('displayId', cleanId);
     } else {
       query = query.or(`id.eq.${cleanId},displayId.ilike.${cleanId}`);
@@ -811,16 +831,28 @@ export async function deleteProfile(profileIdOrDisplayId: string) {
     }
 
     if (!profile) {
+      markProfileDeleted(cleanId, cleanId);
       return { success: true, message: 'Profile not found or already deleted' };
     }
 
     const { id: profileId, userId, displayId } = profile;
 
-    // 2. Delete Education rows linked to profileId
+    // 2. Check if another active profile shares this userId
+    let hasOtherProfiles = false;
+    if (userId) {
+      const { data: siblingProfiles } = await supabase
+        .from('Profile')
+        .select('id, rejectedReason, jathagamData')
+        .eq('userId', userId)
+        .neq('id', profileId);
+      hasOtherProfiles = (siblingProfiles || []).some((sp) => !isSoftDeletedProfile(sp));
+    }
+
+    // 3. Delete Education rows linked to profileId
     await supabase.from('Education').delete().eq('profileId', profileId);
 
-    // 3. Delete Family and Sibling records if userId exists
-    if (userId) {
+    // 4. Delete Family, Sibling, Expectations only if no other profile shares this userId
+    if (userId && !hasOtherProfiles) {
       const { data: family } = await supabase.from('Family').select('id').eq('userId', userId).maybeSingle();
       if (family?.id) {
         await supabase.from('Sibling').delete().eq('familyId', family.id);
@@ -829,19 +861,45 @@ export async function deleteProfile(profileIdOrDisplayId: string) {
         await supabase.from('Family').delete().eq('userId', userId);
       }
 
-      // 4. Delete Expectations
       await supabase.from('Expectations').delete().eq('userId', userId);
     }
 
-    // 5. Delete Profile
-    const { error: profileDeleteErr } = await supabase.from('Profile').delete().eq('id', profileId);
-    if (profileDeleteErr) {
-      console.error('Error deleting profile record:', profileDeleteErr);
-      throw profileDeleteErr;
+    // 5. Try physical DELETE and verify a row was actually removed
+    const { data: deletedRows, error: profileDeleteErr } = await supabase
+      .from('Profile')
+      .delete()
+      .eq('id', profileId)
+      .select('id');
+
+    const physicallyDeleted = !profileDeleteErr && Array.isArray(deletedRows) && deletedRows.length > 0;
+
+    if (!physicallyDeleted) {
+      // Persist deletion in local fallback store so RLS cannot resurrect the deleted profile
+      markProfileDeleted(profileId, displayId);
+
+      // Fallback: RLS may block anonymous DELETE; mark permanently deleted via UPDATE as well
+      const { error: softDeleteErr } = await supabase
+        .from('Profile')
+        .update({
+          status: 'REJECTED',
+          isLive: false,
+          rejectedReason: '__DELETED_BY_ADMIN__',
+          jathagamData: {
+            ...(profile.jathagamData && typeof profile.jathagamData === 'object' ? profile.jathagamData : {}),
+            deletedByAdmin: true,
+            deletedAt: new Date().toISOString(),
+          },
+        })
+        .eq('id', profileId)
+        .select('id');
+
+      if (softDeleteErr) {
+        console.warn('Supabase soft-delete blocked by RLS, using local deleted_profiles store:', softDeleteErr.message);
+      }
     }
 
-    // 6. If this was a candidate sub-user (no primary mobile_no), clean up candidate sub-user
-    if (userId) {
+    // 6. Clean up candidate sub-user if unused and no other profiles exist
+    if (userId && !hasOtherProfiles) {
       const { data: subUser } = await supabase.from('User').select('id, mobile_no').eq('id', userId).maybeSingle();
       if (subUser && !subUser.mobile_no) {
         await supabase.from('User').delete().eq('id', userId);

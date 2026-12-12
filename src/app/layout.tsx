@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "bootstrap/dist/css/bootstrap-grid.min.css";
 import "./globals.css";
 import { LanguageProvider } from "@/frontend/context/LanguageContext";
 import { BRANDING } from "@/constants/branding";
@@ -55,6 +56,7 @@ export default function RootLayout({
     <html
       lang="ta"
       className="h-full w-full max-w-full overflow-x-hidden antialiased"
+      suppressHydrationWarning
     >
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -68,7 +70,10 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
       </head>
-      <body className="min-h-full w-full max-w-full flex flex-col font-sans bg-background text-foreground selection:bg-primary/20 selection:text-primary overflow-x-hidden">
+      <body
+        className="min-h-full w-full max-w-full flex flex-col font-sans bg-background text-foreground selection:bg-primary/20 selection:text-primary overflow-x-hidden"
+        suppressHydrationWarning
+      >
         <LanguageProvider>
           {children}
         </LanguageProvider>

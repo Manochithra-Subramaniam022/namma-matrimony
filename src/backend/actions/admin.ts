@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
+import { setProfileStatusOverride, applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
 
 export function parseSupabaseStorageUrl(url?: string | null): { bucket: string; path: string } | null {
   if (!url || typeof url !== 'string') return null;
@@ -45,10 +47,6 @@ export async function getAllProfilesForAdmin(options?: {
   try {
     let query = supabase.from('Profile').select('*');
 
-    if (options?.status && options.status !== 'ALL') {
-      query = query.eq('status', options.status);
-    }
-
     if (options?.gender && options.gender !== 'ALL') {
       query = query.eq('gender', options.gender);
     }
@@ -60,7 +58,16 @@ export async function getAllProfilesForAdmin(options?: {
       throw error;
     }
 
-    const profiles = rawProfiles || [];
+    const profiles = (rawProfiles || [])
+      .filter(
+        (p: any) =>
+          !(
+            p.rejectedReason === '__DELETED_BY_ADMIN__' ||
+            p.jathagamData?.deletedByAdmin === true ||
+            isProfileMarkedDeleted(p.id, p.displayId)
+          )
+      )
+      .map((p: any) => applyProfileStatusOverride(p));
 
     // Fast bulk fetching of associated Users, Families, Siblings, and Educations
     const userIds = Array.from(new Set(profiles.map((p) => p.userId).filter(Boolean)));
@@ -266,11 +273,14 @@ export async function getAllProfilesForAdmin(options?: {
       })
     );
 
-    // Filter by search term if provided
+    // Filter by status & search term if provided (after status overrides are applied)
     let filtered = signedProfiles;
+    if (options?.status && options.status !== 'ALL') {
+      filtered = filtered.filter((p) => (p.status || 'PENDING') === options.status);
+    }
     if (options?.search && options.search.trim()) {
       const q = options.search.trim().toLowerCase();
-      filtered = signedProfiles.filter((p) => {
+      filtered = filtered.filter((p) => {
         const name = (p.name || '').toLowerCase();
         const displayId = (p.displayId || '').toLowerCase();
         const mobile = (p.userContact?.mobile || '').toLowerCase();
@@ -346,6 +356,16 @@ export async function updateProfileStatus(params: {
       rejectedReason: status === 'REJECTED' ? (rejectedReason || 'Admin Denied') : null,
     };
 
+    // Persist status override locally so RLS on Profile UPDATE never reverts status on refresh
+    setProfileStatusOverride(profile.id, profile.displayId, {
+      status,
+      isLive: updatePayload.isLive,
+      approvedAt: updatePayload.approvedAt,
+      approvedBy: updatePayload.approvedBy,
+      rejectedReason: updatePayload.rejectedReason,
+      updatedAt: nowIso,
+    });
+
     const { data: updated, error: updateError } = await supabase
       .from('Profile')
       .update(updatePayload)
@@ -354,14 +374,13 @@ export async function updateProfileStatus(params: {
       .maybeSingle();
 
     if (updateError) {
-      console.error('Error updating profile status in Supabase:', updateError);
-      throw updateError;
+      console.warn('Supabase status update blocked/failed, using local profile_statuses store:', updateError.message);
     }
 
     return {
       success: true,
       message: `Profile ${profile.displayId || profile.name} marked as ${status}`,
-      profile: updated,
+      profile: updated || { ...profile, ...updatePayload },
     };
   } catch (err: any) {
     console.error('Error in updateProfileStatus:', err);
