@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
-import { applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
+import { getDeletedProfilesSetAsync } from '@/backend/utils/deletedProfilesStore';
+import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,10 +50,12 @@ export async function GET(req: NextRequest) {
       query = query.eq('gender', targetGender);
     }
 
-    // Fetch profiles ordered by latest first (filtering APPROVED after status overrides are applied)
-    const { data: rawProfiles, error } = await query
-      .order('id', { ascending: false })
-      .limit(Math.max(limit * 5, 250));
+    // Fetch profiles ordered by latest first (filtering deleted & status overrides)
+    const [{ data: rawProfiles, error }, deletedSet, statusMap] = await Promise.all([
+      query.order('id', { ascending: false }).limit(Math.max(limit * 5, 250)),
+      getDeletedProfilesSetAsync(),
+      getProfileStatusOverridesMapAsync(),
+    ]);
 
     if (error) {
       console.error('API /api/profiles query error:', error);
@@ -61,15 +63,15 @@ export async function GET(req: NextRequest) {
     }
 
     const profiles = (rawProfiles || [])
-      .filter(
-        (p: any) =>
-          !(
-            p.rejectedReason === '__DELETED_BY_ADMIN__' ||
-            p.jathagamData?.deletedByAdmin === true ||
-            isProfileMarkedDeleted(p.id, p.displayId)
-          )
-      )
-      .map((p: any) => applyProfileStatusOverride(p))
+      .filter((p: any) => {
+        if (p.rejectedReason === '__DELETED_BY_ADMIN__' || p.jathagamData?.deletedByAdmin === true) return false;
+        const pId = p.id ? String(p.id).trim().toLowerCase() : '';
+        const pDisp = p.displayId ? String(p.displayId).trim().toLowerCase() : '';
+        if (pId && deletedSet.ids.has(pId)) return false;
+        if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
+        return true;
+      })
+      .map((p: any) => applyStatusOverrideFromMap(p, statusMap))
       .filter((p: any) => p.status !== 'REJECTED');
 
     // Enrich each profile with Family, Expectations, Sibling, and Education data

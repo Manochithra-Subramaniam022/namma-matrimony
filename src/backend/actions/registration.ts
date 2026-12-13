@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
-import { markProfileDeleted, isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
-import { applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
+import { markProfileDeletedAsync, getDeletedProfilesSetAsync, isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
+import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
 
 export async function getNextRegistrationId(): Promise<string> {
   try {
@@ -63,15 +63,26 @@ export async function getProfilesByMobile(mobile: string) {
       query = query.eq('profileCreatedBy', cleanMobile);
     }
 
-    const { data: profiles, error } = await query.order('displayId', { ascending: false });
+    const [{ data: profiles, error }, deletedSet, statusMap] = await Promise.all([
+      query.order('displayId', { ascending: false }),
+      getDeletedProfilesSetAsync(),
+      getProfileStatusOverridesMapAsync(),
+    ]);
     if (error) {
       console.error('getProfilesByMobile query error:', error);
       return [];
     }
 
     const activeProfiles = (profiles || [])
-      .filter((p) => !isSoftDeletedProfile(p))
-      .map((p) => applyProfileStatusOverride(p));
+      .filter((p) => {
+        if (isSoftDeletedProfile(p)) return false;
+        const pId = p.id ? String(p.id).trim().toLowerCase() : '';
+        const pDisp = p.displayId ? String(p.displayId).trim().toLowerCase() : '';
+        if (pId && deletedSet.ids.has(pId)) return false;
+        if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
+        return true;
+      })
+      .map((p) => applyStatusOverrideFromMap(p, statusMap));
 
     // Attach family and expectations for each profile
     const fullProfiles = await Promise.all(
@@ -831,7 +842,7 @@ export async function deleteProfile(profileIdOrDisplayId: string) {
     }
 
     if (!profile) {
-      markProfileDeleted(cleanId, cleanId);
+      await markProfileDeletedAsync(cleanId, cleanId);
       return { success: true, message: 'Profile not found or already deleted' };
     }
 
@@ -874,8 +885,8 @@ export async function deleteProfile(profileIdOrDisplayId: string) {
     const physicallyDeleted = !profileDeleteErr && Array.isArray(deletedRows) && deletedRows.length > 0;
 
     if (!physicallyDeleted) {
-      // Persist deletion in local fallback store so RLS cannot resurrect the deleted profile
-      markProfileDeleted(profileId, displayId);
+      // Persist deletion in local + Supabase fallback store so RLS cannot resurrect the deleted profile
+      await markProfileDeletedAsync(profileId, displayId);
 
       // Fallback: RLS may block anonymous DELETE; mark permanently deleted via UPDATE as well
       const { error: softDeleteErr } = await supabase

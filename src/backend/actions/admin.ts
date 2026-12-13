@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
-import { isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
-import { setProfileStatusOverride, applyProfileStatusOverride } from '@/backend/utils/profileStatusStore';
+import { getDeletedProfilesSetAsync } from '@/backend/utils/deletedProfilesStore';
+import { setProfileStatusOverrideAsync, getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
 
 export function parseSupabaseStorageUrl(url?: string | null): { bucket: string; path: string } | null {
   if (!url || typeof url !== 'string') return null;
@@ -51,7 +51,11 @@ export async function getAllProfilesForAdmin(options?: {
       query = query.eq('gender', options.gender);
     }
 
-    const { data: rawProfiles, error } = await query.order('id', { ascending: false });
+    const [{ data: rawProfiles, error }, deletedSet, statusMap] = await Promise.all([
+      query.order('id', { ascending: false }),
+      getDeletedProfilesSetAsync(),
+      getProfileStatusOverridesMapAsync(),
+    ]);
 
     if (error) {
       console.error('getAllProfilesForAdmin error:', error);
@@ -59,15 +63,15 @@ export async function getAllProfilesForAdmin(options?: {
     }
 
     const profiles = (rawProfiles || [])
-      .filter(
-        (p: any) =>
-          !(
-            p.rejectedReason === '__DELETED_BY_ADMIN__' ||
-            p.jathagamData?.deletedByAdmin === true ||
-            isProfileMarkedDeleted(p.id, p.displayId)
-          )
-      )
-      .map((p: any) => applyProfileStatusOverride(p));
+      .filter((p: any) => {
+        if (p.rejectedReason === '__DELETED_BY_ADMIN__' || p.jathagamData?.deletedByAdmin === true) return false;
+        const pId = p.id ? String(p.id).trim().toLowerCase() : '';
+        const pDisp = p.displayId ? String(p.displayId).trim().toLowerCase() : '';
+        if (pId && deletedSet.ids.has(pId)) return false;
+        if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
+        return true;
+      })
+      .map((p: any) => applyStatusOverrideFromMap(p, statusMap));
 
     // Fast bulk fetching of associated Users, Families, Siblings, and Educations
     const userIds = Array.from(new Set(profiles.map((p) => p.userId).filter(Boolean)));
@@ -356,8 +360,8 @@ export async function updateProfileStatus(params: {
       rejectedReason: status === 'REJECTED' ? (rejectedReason || 'Admin Denied') : null,
     };
 
-    // Persist status override locally so RLS on Profile UPDATE never reverts status on refresh
-    setProfileStatusOverride(profile.id, profile.displayId, {
+    // Persist status override in local + Supabase fallback so RLS on Profile UPDATE never reverts status on refresh
+    await setProfileStatusOverrideAsync(profile.id, profile.displayId, {
       status,
       isLive: updatePayload.isLive,
       approvedAt: updatePayload.approvedAt,

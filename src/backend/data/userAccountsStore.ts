@@ -1,5 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { supabase } from '@/lib/supabase';
+
+const SYS_USER_ACCOUNT_NAME = '__SYSTEM_USER_ACCOUNT__';
 
 export interface StoredUserAccountOverride {
   mobile: string;
@@ -81,5 +84,107 @@ export function saveUserOverride(params: {
   } catch (err) {
     console.error('saveUserOverride error:', err);
   }
+  return updated;
+}
+
+// --- Supabase-backed async helpers (works on Vercel / serverless live link) ---
+
+export async function getAllUserOverridesAsync(): Promise<StoredUserAccountOverride[]> {
+  const local = getAllUserOverrides();
+  const byMob = new Map<string, StoredUserAccountOverride>();
+
+  for (const item of local) {
+    const m = cleanMobile(item?.mobile);
+    if (m) byMob.set(m, { ...item, mobile: m });
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('Profile')
+      .select('id, jathagamData')
+      .eq('name', SYS_USER_ACCOUNT_NAME);
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const acc = row?.jathagamData?.account as StoredUserAccountOverride | undefined;
+        const m = cleanMobile(acc?.mobile);
+        if (!m || !acc) continue;
+        const existing = byMob.get(m);
+        if (
+          !existing ||
+          new Date(acc.updatedAt || 0).getTime() >= new Date(existing.updatedAt || 0).getTime()
+        ) {
+          byMob.set(m, { ...acc, mobile: m });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('getAllUserOverridesAsync Supabase warning:', err);
+  }
+
+  return Array.from(byMob.values());
+}
+
+export async function getUserOverrideAsync(
+  mobile?: string | null,
+  username?: string | null
+): Promise<StoredUserAccountOverride | null> {
+  const all = await getAllUserOverridesAsync();
+  const cleanMob = cleanMobile(mobile);
+  const cleanUser = (username || '').trim().toLowerCase();
+
+  if (cleanMob) {
+    const byMob = all.find((u) => cleanMobile(u.mobile) === cleanMob);
+    if (byMob) return byMob;
+  }
+  if (cleanUser) {
+    const byUser = all.find((u) => (u.username || '').trim().toLowerCase() === cleanUser);
+    if (byUser) return byUser;
+  }
+  return null;
+}
+
+export async function saveUserOverrideAsync(params: {
+  mobile: string;
+  username?: string;
+  password?: string;
+}): Promise<StoredUserAccountOverride | null> {
+  const cleanMob = cleanMobile(params.mobile);
+  if (!cleanMob) return null;
+
+  const existing = await getUserOverrideAsync(cleanMob, null);
+  const now = new Date().toISOString();
+
+  const updated: StoredUserAccountOverride = {
+    mobile: cleanMob,
+    username: params.username !== undefined ? params.username : existing?.username,
+    password: params.password !== undefined ? params.password : existing?.password,
+    updatedAt: now,
+  };
+
+  saveUserOverride(updated);
+
+  try {
+    const payload = {
+      name: SYS_USER_ACCOUNT_NAME,
+      gender: 'MALE',
+      displayId: `SYS-ACC-${cleanMob}-${Date.now()}`,
+      status: 'REJECTED',
+      isLive: false,
+      rejectedReason: '__DELETED_BY_ADMIN__',
+      jathagamData: {
+        __sysType: 'USER_ACCOUNT',
+        deletedByAdmin: true,
+        account: updated,
+      },
+    };
+    const { error } = await supabase.from('Profile').insert([payload]);
+    if (error) {
+      console.warn('saveUserOverrideAsync Supabase warning:', error.message);
+    }
+  } catch (err) {
+    console.warn('saveUserOverrideAsync Supabase error:', err);
+  }
+
   return updated;
 }
