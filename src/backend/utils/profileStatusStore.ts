@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { supabase } from '@/lib/supabase';
+import { insertSystemProfileRecord } from '@/backend/utils/supabaseSystemStore';
 
 const SYS_PROFILE_STATUS_NAME = '__SYSTEM_PROFILE_STATUS__';
 
@@ -99,29 +100,16 @@ export async function setProfileStatusOverrideAsync(
   const normDisp = displayId && typeof displayId === 'string' ? displayId.trim().toLowerCase() : '';
   if (!normId && !normDisp) return;
 
-  try {
-    const payload = {
-      name: SYS_PROFILE_STATUS_NAME,
-      gender: 'MALE',
-      displayId: `SYS-STS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      status: 'REJECTED',
-      isLive: false,
-      rejectedReason: '__DELETED_BY_ADMIN__',
-      jathagamData: {
-        __sysType: 'PROFILE_STATUS',
-        deletedByAdmin: true,
-        id: normId || null,
-        displayId: normDisp || null,
-        override,
-      },
-    };
-    const { error } = await supabase.from('Profile').insert([payload]);
-    if (error) {
-      console.warn('setProfileStatusOverrideAsync Supabase warning:', error.message);
+  await insertSystemProfileRecord(
+    SYS_PROFILE_STATUS_NAME,
+    `SYS-STS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    {
+      __sysType: 'PROFILE_STATUS',
+      id: normId || null,
+      displayId: normDisp || null,
+      override,
     }
-  } catch (err) {
-    console.warn('setProfileStatusOverrideAsync Supabase error:', err);
-  }
+  );
 }
 
 export async function getProfileStatusOverridesMapAsync(): Promise<Record<string, ProfileStatusOverride>> {

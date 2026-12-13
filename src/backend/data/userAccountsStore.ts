@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { supabase } from '@/lib/supabase';
+import { insertSystemProfileRecord } from '@/backend/utils/supabaseSystemStore';
 
 const SYS_USER_ACCOUNT_NAME = '__SYSTEM_USER_ACCOUNT__';
 
@@ -164,27 +165,14 @@ export async function saveUserOverrideAsync(params: {
 
   saveUserOverride(updated);
 
-  try {
-    const payload = {
-      name: SYS_USER_ACCOUNT_NAME,
-      gender: 'MALE',
-      displayId: `SYS-ACC-${cleanMob}-${Date.now()}`,
-      status: 'REJECTED',
-      isLive: false,
-      rejectedReason: '__DELETED_BY_ADMIN__',
-      jathagamData: {
-        __sysType: 'USER_ACCOUNT',
-        deletedByAdmin: true,
-        account: updated,
-      },
-    };
-    const { error } = await supabase.from('Profile').insert([payload]);
-    if (error) {
-      console.warn('saveUserOverrideAsync Supabase warning:', error.message);
+  await insertSystemProfileRecord(
+    SYS_USER_ACCOUNT_NAME,
+    `SYS-ACC-${cleanMob}-${Date.now()}`,
+    {
+      __sysType: 'USER_ACCOUNT',
+      account: updated,
     }
-  } catch (err) {
-    console.warn('saveUserOverrideAsync Supabase error:', err);
-  }
+  );
 
   return updated;
 }

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { supabase } from '@/lib/supabase';
+import { insertSystemProfileRecord } from '@/backend/utils/supabaseSystemStore';
 
 const SYS_DELETED_PROFILE_NAME = '__SYSTEM_DELETED_PROFILE__';
 
@@ -83,29 +84,16 @@ export async function markProfileDeletedAsync(id?: string | null, displayId?: st
   const normDisp = displayId && typeof displayId === 'string' ? displayId.trim().toLowerCase() : '';
   if (!normId && !normDisp) return;
 
-  try {
-    const payload = {
-      name: SYS_DELETED_PROFILE_NAME,
-      gender: 'MALE',
-      displayId: `SYS-DEL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      status: 'REJECTED',
-      isLive: false,
-      rejectedReason: '__DELETED_BY_ADMIN__',
-      jathagamData: {
-        __sysType: 'DELETED_PROFILE',
-        deletedByAdmin: true,
-        id: normId || null,
-        displayId: normDisp || null,
-        deletedAt: new Date().toISOString(),
-      },
-    };
-    const { error } = await supabase.from('Profile').insert([payload]);
-    if (error) {
-      console.warn('markProfileDeletedAsync Supabase warning:', error.message);
+  await insertSystemProfileRecord(
+    SYS_DELETED_PROFILE_NAME,
+    `SYS-DEL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    {
+      __sysType: 'DELETED_PROFILE',
+      id: normId || null,
+      displayId: normDisp || null,
+      deletedAt: new Date().toISOString(),
     }
-  } catch (err) {
-    console.warn('markProfileDeletedAsync Supabase error:', err);
-  }
+  );
 }
 
 export async function getDeletedProfilesSetAsync(): Promise<{ ids: Set<string>; displayIds: Set<string> }> {
