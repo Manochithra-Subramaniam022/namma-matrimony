@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import {
   DataRequestItem,
-  getAllRequests,
-  getIncomingRequests,
-  getSentRequests,
-  createOrUpdateRequest,
-  updateRequestStatus,
+  getAllRequestsAsync,
+  getIncomingRequestsAsync,
+  getSentRequestsAsync,
+  createOrUpdateRequestAsync,
+  updateRequestStatusAsync,
   cleanMobileNumber,
 } from '@/backend/data/dataRequestsStore';
 
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
     // Case A: Fetch for a specific profile by ID or Display ID
     if (profileId) {
-      const requests = getIncomingRequests(undefined, profileId);
+      const requests = await getIncomingRequestsAsync(undefined, profileId);
       return NextResponse.json({
         success: true,
         requests,
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
         console.warn('Profile fetch for mobile warning:', err);
       }
 
-      const all = getAllRequests();
+      const all = await getAllRequestsAsync();
       const receivedRequests = all.filter((r) => {
         const matchMob = Boolean(cleanMob && cleanMobileNumber(r.targetMobile) === cleanMob);
         const rTargetId = String(r.targetProfileId || '').toLowerCase();
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
 
     // Case C: Fetch sent requests for a viewer by requesterMobile
     if (requesterMobile) {
-      const rawSent = getSentRequests(requesterMobile);
+      const rawSent = await getSentRequestsAsync(requesterMobile);
       const sentRequests = await Promise.all(
         rawSent.map(async (r) => {
           if (r.status !== 'ACCEPTED') return r;
@@ -146,7 +146,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Default: Return all requests (for admin view)
-    const all = getAllRequests();
+    const all = await getAllRequestsAsync();
     return NextResponse.json({
       success: true,
       requests: all,
@@ -221,7 +221,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const savedRequest = createOrUpdateRequest({
+    const savedRequest = await createOrUpdateRequestAsync({
       targetProfileId,
       targetDisplayId: resolvedTargetDisplayId,
       targetName: resolvedTargetName,
@@ -257,7 +257,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = updateRequestStatus(requestId, status);
+    const updated = await updateRequestStatusAsync(requestId, status);
     if (!updated) {
       return NextResponse.json({ success: false, error: 'Request not found' }, { status: 404 });
     }

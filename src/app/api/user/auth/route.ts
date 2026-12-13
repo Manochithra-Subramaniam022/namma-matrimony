@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { getProfilesByMobile } from '@/backend/actions/registration';
 import { verifyAdminRequest } from '@/backend/auth/adminAuth';
-import { getUserOverride, saveUserOverride } from '@/backend/data/userAccountsStore';
+import { getUserOverrideAsync, saveUserOverrideAsync } from '@/backend/data/userAccountsStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
           .update(updateFields)
           .eq('id', targetUser.id);
         const effMob = targetUser.mobile_no || cleanMobile;
-        if (effMob) saveUserOverride({ mobile: effMob, password: pass });
+        if (effMob) await saveUserOverrideAsync({ mobile: effMob, password: pass });
         return NextResponse.json({
           success: true,
           message: 'பயனர் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது',
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
         const effMob = updatedUser?.mobile_no || targetUser.mobile_no || cleanMobile;
         // Persist in server store & Profile jathagamData fallback so RLS on User table never loses edits
         if (effMob) {
-          saveUserOverride({
+          await saveUserOverrideAsync({
             mobile: effMob,
             username: newUsername,
             ...(optionalPass ? { password: optionalPass } : {}),
@@ -340,7 +340,7 @@ export async function POST(req: NextRequest) {
 
     let { data: user, error: userError } = await query.maybeSingle();
     if (!user && !isMobileFormat) {
-      const ovByUsername = getUserOverride(null, rawInput);
+      const ovByUsername = await getUserOverrideAsync(null, rawInput);
       if (ovByUsername?.mobile) {
         const { data: uByOvMob } = await supabase
           .from('User')
@@ -357,7 +357,7 @@ export async function POST(req: NextRequest) {
 
     if (user) {
       const effectiveMobile = user.mobile_no || cleanDigits;
-      const override = getUserOverride(effectiveMobile, user.userid);
+      const override = await getUserOverrideAsync(effectiveMobile, user.userid);
       const activePassword = override?.password || user.password;
 
       // If user has a set password, verify it
