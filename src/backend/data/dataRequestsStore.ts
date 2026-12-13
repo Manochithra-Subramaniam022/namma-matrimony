@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { supabase } from '@/lib/supabase';
+import { insertSystemProfileRecord } from '@/backend/utils/supabaseSystemStore';
 
 const SYS_REQ_PROFILE_NAME = '__SYSTEM_DATA_REQUEST__';
 
@@ -188,30 +189,14 @@ export function updateRequestStatus(requestId: string, status: 'ACCEPTED' | 'REJ
 // --- Supabase-backed async helpers (works on Vercel / serverless live link) ---
 
 async function persistRequestToSupabase(item: DataRequestItem): Promise<void> {
-  try {
-    const idKey = `SYS-REQ-${item.id}`;
-    // Try update first in case RLS allows it; otherwise insert a new snapshot row
-    const payload = {
-      name: SYS_REQ_PROFILE_NAME,
-      gender: 'MALE',
-      displayId: `${idKey}-${Date.now()}`,
-      status: 'REJECTED',
-      isLive: false,
-      rejectedReason: '__DELETED_BY_ADMIN__',
-      jathagamData: {
-        __sysType: 'DATA_REQUEST',
-        deletedByAdmin: true,
-        request: item,
-      },
-    };
-
-    const { error } = await supabase.from('Profile').insert([payload]);
-    if (error) {
-      console.warn('persistRequestToSupabase warning:', error.message);
+  await insertSystemProfileRecord(
+    SYS_REQ_PROFILE_NAME,
+    `SYS-REQ-${item.id}-${Date.now()}`,
+    {
+      __sysType: 'DATA_REQUEST',
+      request: item,
     }
-  } catch (err) {
-    console.warn('persistRequestToSupabase error:', err);
-  }
+  );
 }
 
 export async function getAllRequestsAsync(): Promise<DataRequestItem[]> {
