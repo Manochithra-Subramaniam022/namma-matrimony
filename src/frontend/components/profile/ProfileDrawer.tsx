@@ -215,7 +215,9 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
       checkUnreadRequests(storedMobile);
 
       try {
-        const res = await fetch(`/api/register?mobile=${encodeURIComponent(storedMobile)}`);
+        const res = await fetch(`/api/register?mobile=${encodeURIComponent(storedMobile)}`, {
+          cache: 'no-store',
+        });
         const data = await res.json();
         if (data.success && Array.isArray(data.profiles)) {
           setRegistrations(data.profiles);
@@ -461,9 +463,14 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
     try {
       if (targetId || targetDisplayId) {
-        await fetch(`/api/register?id=${encodeURIComponent(targetId || targetDisplayId)}`, {
-          method: 'DELETE',
-        });
+        const res = await fetch(
+          `/api/register?id=${encodeURIComponent(targetId || targetDisplayId)}&displayId=${encodeURIComponent(targetDisplayId)}`,
+          { method: 'DELETE' }
+        );
+        const delResult = await res.json().catch(() => ({}));
+        if (!res.ok || delResult?.success === false) {
+          throw new Error(delResult?.error || 'Failed to delete profile');
+        }
       }
 
       const updated = registrations.filter((c) => {
@@ -1313,7 +1320,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
       {/* 3. MODAL: SEARCH BY MOBILE NUMBER */}
       {showPhoneModal && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border border-primary/20 space-y-4">
             <div className="flex items-center justify-between border-b pb-2">
               <h3 className="text-sm sm:text-base font-bold text-gray-900 font-serif">
@@ -1389,7 +1396,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
       {/* 4. MODAL: DELETE CONFIRMATION */}
       {candidateToDelete && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border border-primary/20 space-y-4">
             <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6" />
