@@ -371,18 +371,17 @@ export async function registerProfileWithPrisma(formData: any) {
       throw new Error('Full Name is required for registration.');
     }
 
-    if (!formData.whatsappNumber && !formData.mobileNumber) {
+    if (!formData.accountMobile && !formData.whatsappNumber && !formData.mobileNumber) {
       throw new Error('வரன் பதிவு செய்ய மொபைல் எண் மிக முக்கியம் / Mobile number is mandatory to create a profile.');
     }
 
     const displayId = await getNextRegistrationId();
 
-    const cleanMobile = formData.whatsappNumber
-      ? formData.whatsappNumber.replace(/\D/g, '').slice(-10)
-      : formData.mobileNumber.replace(/\D/g, '').slice(-10);
+    const rawAccountMobile = formData.accountMobile || formData.whatsappNumber || formData.mobileNumber || '';
+    const cleanMobile = rawAccountMobile.replace(/\D/g, '').slice(-10);
 
-    if (cleanMobile.length < 10 || !/^[6-9]/.test(cleanMobile)) {
-      throw new Error('சரியான 10 இலக்க மொபைல் எண் கட்டாயம் (6-9 இல் தொடங்க வேண்டும்) / A valid 10-digit mobile number starting with 6-9 is required to create a profile.');
+    if (cleanMobile.length < 10) {
+      throw new Error('சரியான 10 இலக்க மொபைல் எண் கட்டாயம் / A valid 10-digit mobile number is required to create a profile.');
     }
 
     const email = formData.email || `${cleanMobile}@nammamatrimony.local`;
@@ -405,15 +404,29 @@ export async function registerProfileWithPrisma(formData: any) {
     let physicalCondition: any = 'AVERAGE';
     if (formData.physicalCondition?.toLowerCase().includes('differently')) physicalCondition = 'AVERAGE';
 
-    // Map family status (no default value)
-    let familyStatus: any = null;
+    // Map family status (preserve exact VVIP/VIP/etc. in jathagamData, map DB column safely to Postgres enum)
+    let rawSelectedFamilyStatus: string | null = null;
     const rawFamStatus = (formData.familyStatus || '').toLowerCase();
-    if (rawFamStatus.includes('vvip')) familyStatus = 'VVIP';
-    else if (rawFamStatus.includes('vip') || rawFamStatus.includes('affluent')) familyStatus = 'VIP';
-    else if (rawFamStatus.includes('upper')) familyStatus = 'UPPER_MIDDLE';
-    else if (rawFamStatus.includes('lower')) familyStatus = 'LOWER_MIDDLE';
-    else if (rawFamStatus.includes('middle')) familyStatus = 'MIDDLE';
-    else if (rawFamStatus.includes('rich') || rawFamStatus.includes('high')) familyStatus = 'HIGH';
+    if (rawFamStatus.includes('vvip')) rawSelectedFamilyStatus = 'VVIP';
+    else if (rawFamStatus.includes('vip') || rawFamStatus.includes('affluent')) rawSelectedFamilyStatus = 'VIP';
+    else if (rawFamStatus.includes('upper')) rawSelectedFamilyStatus = 'UPPER_MIDDLE';
+    else if (rawFamStatus.includes('lower')) rawSelectedFamilyStatus = 'LOWER_MIDDLE';
+    else if (rawFamStatus.includes('middle')) rawSelectedFamilyStatus = 'MIDDLE';
+
+    const dbFamilyStatus: any =
+      rawSelectedFamilyStatus === 'LOWER_MIDDLE'
+        ? 'LOWER_MIDDLE'
+        : rawSelectedFamilyStatus === 'UPPER_MIDDLE' || rawSelectedFamilyStatus === 'VVIP' || rawSelectedFamilyStatus === 'VIP'
+          ? 'UPPER_MIDDLE'
+          : 'MIDDLE';
+
+    const foodMap = (val?: string): any => {
+      const v = (val || '').toLowerCase();
+      if (v.includes('veg') && !v.includes('non')) return 'VEG';
+      if (v.includes('non')) return 'NON_VEG';
+      if (v.includes('egg')) return 'EGGETARIAN';
+      return 'REGULAR';
+    };
 
     // Map habits
     const habitMap = (val: string): any => {
@@ -512,15 +525,16 @@ export async function registerProfileWithPrisma(formData: any) {
 
       if (profileWithSameUserId) {
         // Primary user already has candidate #1.
-        // For candidate #2, #3, ..., #N: create a candidate sub-user record in User table
+        // For candidate #2, #3, ..., #N: create a guaranteed-unique candidate sub-user record in User table
         const candidateSubUserId = crypto.randomUUID();
+        const uniqueSuffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         const { error: subUserErr } = await supabase.from('User').insert([{
           id: candidateSubUserId,
           mobile_no: null,
-          email: `${cleanMobile}+${displayId.replace(/[^a-zA-Z0-9]/g, '')}@nammamatrimony.local`,
+          email: `${cleanMobile}+${displayId.replace(/[^a-zA-Z0-9]/g, '')}+${uniqueSuffix}@nammamatrimony.local`,
           password: null,
           whatsappProfileDeliveryNumber: formData.whatsappNumber || cleanMobile,
-          userid: displayId,
+          userid: `${displayId}-${uniqueSuffix}`,
           role: 'USER',
           status: 'ACTIVE',
           updatedAt: new Date().toISOString(),
@@ -528,9 +542,9 @@ export async function registerProfileWithPrisma(formData: any) {
 
         if (subUserErr) {
           console.error('Candidate sub-user creation error:', subUserErr);
-        } else {
-          targetCandidateUserId = candidateSubUserId;
+          throw new Error(subUserErr.message || 'Failed to create candidate sub-user record');
         }
+        targetCandidateUserId = candidateSubUserId;
       }
     }
 
@@ -550,13 +564,13 @@ export async function registerProfileWithPrisma(formData: any) {
       lob: formData.birthPlace || formData.placeOfBirth || null,
       height: parseFloat(formData.heightCm || formData.height) || 165,
       weight: parseFloat(formData.weightKg || formData.weight) || 60,
-      physicalCondition: formData.physicalCondition || 'NORMAL',
-      skinColour: formData.complexion || null,
+      physicalCondition,
+      skinColour: formData.complexion || 'WHEATISH',
       maritalStatus,
-      familyStatus: formData.familyStatus || null,
-      foodHabits: formData.foodHabit || null,
-      drinkingHabits: formData.drinkingHabit ? habitMap(formData.drinkingHabit) : null,
-      smokingHabits: formData.smokingHabit ? habitMap(formData.smokingHabit) : null,
+      familyStatus: dbFamilyStatus,
+      foodHabits: foodMap(formData.foodHabit),
+      drinkingHabits: habitMap(formData.drinkingHabit),
+      smokingHabits: habitMap(formData.smokingHabit),
       rasi: formData.rasi || null,
       nakshatra: formData.nakshatram || null,
       poruthaNakshatram: Array.isArray(formData.poruthaNakshatram) ? formData.poruthaNakshatram : (Array.isArray(formData.poruthamNakshatras) ? formData.poruthamNakshatras : []),
@@ -575,6 +589,8 @@ export async function registerProfileWithPrisma(formData: any) {
       jathagamData: {
         ...(formData.jathagamData || {}),
         profileFor: formData.profileFor || 'SELF',
+        familyStatus: rawSelectedFamilyStatus,
+        skinColour: formData.complexion || null,
         customKoottam: formData.customKoottam || null,
         marriageYear: formData.marriageYear || null,
         divorceYear: formData.divorceYear || null,

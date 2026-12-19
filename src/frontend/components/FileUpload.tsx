@@ -37,27 +37,23 @@ export function addWatermark(file: File, watermarkText = 'NAMMA MATRIMONY'): Pro
       // Draw original image
       ctx.drawImage(img, 0, 0);
 
-      // Watermark styles
-      const fontSize = Math.max(24, Math.floor(canvas.width / 18));
-      ctx.font = `900 ${fontSize}px sans-serif`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-      ctx.lineWidth = Math.max(1, fontSize / 20);
+      // Light sideways watermark along left & right edges only (keeps center clear)
+      const fontSize = Math.max(14, Math.floor(canvas.width / 26));
+      ctx.font = `600 ${fontSize}px sans-serif`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Rotate diagonally
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate((-32 * Math.PI) / 180);
-      ctx.translate(-canvas.width / 2, -canvas.height / 2);
+      const sidePositionsX = [Math.max(fontSize, canvas.width * 0.06), Math.min(canvas.width - fontSize, canvas.width * 0.94)];
+      const stepY = Math.max(fontSize * 12, canvas.height * 0.45);
 
-      const patternWidth = fontSize * 10;
-      const patternHeight = fontSize * 4;
-
-      for (let x = -canvas.width; x < canvas.width * 2; x += patternWidth) {
-        for (let y = -canvas.height; y < canvas.height * 2; y += patternHeight) {
-          ctx.fillText(watermarkText, x, y);
-          ctx.strokeText(watermarkText, x, y);
+      for (const sx of sidePositionsX) {
+        for (let sy = stepY * 0.5; sy < canvas.height; sy += stepY) {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillText(watermarkText, 0, 0);
+          ctx.restore();
         }
       }
 

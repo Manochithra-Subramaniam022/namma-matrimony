@@ -41,14 +41,20 @@ export function Step4Payment({
       paidStatus: 'FREE_COMMUNITY_SERVICE',
     };
 
+    const loggedInAccountMob =
+      typeof window !== 'undefined' ? (localStorage.getItem('namma_user_mobile') || '').replace(/\D/g, '').slice(-10) : '';
+
     const rawMobile =
+      loggedInAccountMob ||
       payload.whatsappNumber ||
       payload.mobileNumber ||
-      (typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '') ||
       payload.fatherMobile ||
       payload.motherMobile ||
       '';
     const cleanMobile = rawMobile.replace(/\D/g, '').slice(-10);
+    if (loggedInAccountMob.length === 10) {
+      payload.accountMobile = loggedInAccountMob;
+    }
     if (cleanMobile.length === 10 && !payload.whatsappNumber) {
       payload.whatsappNumber = cleanMobile;
     }
@@ -71,14 +77,14 @@ export function Step4Payment({
         body: JSON.stringify(payload),
       });
       const result = await res.json();
+      if (!res.ok || !result?.success) {
+        throw new Error(result?.error || 'Failed to save registration');
+      }
       if (result.registrationId) {
         assignedId = result.registrationId;
         setRefId(result.registrationId);
       }
-    } catch (err) {
-      console.error('Registration submission error:', err);
-    } finally {
-      setRefId(assignedId);
+
       const finalProfileData = {
         ...payload,
         registrationId: assignedId,
@@ -100,15 +106,23 @@ export function Step4Payment({
           ...storedRegistrations.filter((r: any) => (r.displayId || r.registrationId) !== assignedId),
         ];
         localStorage.setItem('namma_registrations', JSON.stringify(updatedList));
-        if (payload.whatsappNumber || payload.mobileNumber) {
-          localStorage.setItem('namma_user_mobile', payload.whatsappNumber || payload.mobileNumber);
+        if (!loggedInAccountMob && cleanMobile.length === 10) {
+          localStorage.setItem('namma_user_mobile', cleanMobile);
         }
       } catch (e) {
         console.error('Failed to update namma_registrations:', e);
       }
 
-      setIsSubmitting(false);
       setShowSuccessModal(true);
+    } catch (err: any) {
+      console.error('Registration submission error:', err);
+      alert(
+        language === 'TA'
+          ? `வரன் பதிவைச் சேமிப்பதில் பிழை: ${err?.message || 'மீண்டும் முயற்சிக்கவும்'}`
+          : `Failed to save registration: ${err?.message || 'Please try again.'}`
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

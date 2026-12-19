@@ -1117,8 +1117,11 @@ export default function ProfilePage() {
                                   alt={cName}
                                   className="w-full h-full object-cover"
                                 />
-                                <div className="absolute inset-0 bg-primary/5 pointer-events-none flex items-center justify-center">
-                                  <span className="text-[9px] text-white/90 bg-black/40 px-1 py-0.5 rounded backdrop-blur-xs font-bold uppercase tracking-wider">
+                                <div className="absolute inset-y-0 right-1 pointer-events-none flex items-center justify-center">
+                                  <span
+                                    className="text-[8px] text-white/45 font-semibold uppercase tracking-widest whitespace-nowrap select-none"
+                                    style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}
+                                  >
                                     {BRANDING.brandName}
                                   </span>
                                 </div>
