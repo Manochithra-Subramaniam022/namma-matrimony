@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Heart, MapPin, Briefcase, CheckCircle2, ArrowLeft, ArrowRight, Sparkles, Building, Compass, Users, ShieldCheck } from 'lucide-react';
+import { Heart, MapPin, Briefcase, CheckCircle2, ArrowLeft, ArrowRight, Sparkles, Building, Compass, Users, ShieldCheck, DollarSign } from 'lucide-react';
 import { formTranslations } from '@/frontend/utils/formTranslations';
 import { HEIGHT_OPTIONS, CASTE_OPTIONS } from '@/constants/demographics';
 import { allNakshatras } from '@/frontend/utils/astrology';
@@ -88,6 +88,11 @@ const step3Schema = z.object({
   // References & Notes
   referredBy: z.string().optional(),
   partnerExpectationsNotes: z.string().optional(),
+
+  // Seer / Dowry Expectations
+  goldPavun: z.string().optional(),
+  seerCash: z.string().optional(),
+  seerVehicle: z.string().optional(),
 });
 
 type Step3FormValues = z.infer<typeof step3Schema>;
@@ -191,6 +196,10 @@ export function Step3Expectations({
 
       referredBy: initialData?.referredBy || '',
       partnerExpectationsNotes: initialData?.partnerExpectationsNotes || '',
+
+      goldPavun: initialData?.goldPavun || initialData?.jathagamData?.goldPavun || '',
+      seerCash: initialData?.seerCash || initialData?.jathagamData?.seerCash || '',
+      seerVehicle: initialData?.seerVehicle || initialData?.jathagamData?.seerVehicle || '',
     },
   });
 
@@ -820,6 +829,48 @@ export function Step3Expectations({
               {...register('partnerExpectationsNotes')}
               className="w-full p-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:outline-none transition-all"
             />
+          </div>
+
+          {/* Expected Seer / Dowry Details */}
+          <div className="pt-4 border-t border-primary/10">
+            <h4 className="text-xs font-bold text-primary uppercase mb-3 flex items-center gap-1.5">
+              <DollarSign className="w-4 h-4 text-[#D4AF37]" />
+              {gender === 'FEMALE'
+                ? (language === 'TA' ? 'வழங்கும் சீர்வரிசை விவரங்கள்' : 'Seer / Dowry Expected to Provide')
+                : (language === 'TA' ? 'எதிர்பார்க்கும் சீர்வரிசை / அன்பளிப்பு விவரங்கள்' : 'Expected Seer / Dowry Overview')}
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                  {language === 'TA' ? 'தங்கம் / பவுன்' : 'Gold (in Pavun)'}
+                </label>
+                <input
+                  type="text"
+                  {...register('goldPavun')}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-xs font-medium"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                  {language === 'TA' ? 'ரொக்கம் / பணம்' : 'Cash / Deposit'}
+                </label>
+                <input
+                  type="text"
+                  {...register('seerCash')}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-xs font-medium"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                  {language === 'TA' ? 'வாகனம்' : 'Vehicle (Car / Two Wheeler)'}
+                </label>
+                <input
+                  type="text"
+                  {...register('seerVehicle')}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-xs font-medium"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
