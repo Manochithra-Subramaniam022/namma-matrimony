@@ -11,46 +11,64 @@ const step2Schema = z.object({
   // Parents
   fatherName: z.string().min(2, 'Father name is required'),
   fatherStatus: z.enum(['ALIVE', 'LATE']).default('ALIVE'),
-  fatherOccupation: z.string().optional(),
-  fatherMobile: z.string().optional(),
+  fatherOccupation: z.string().nullish(),
+  fatherMobile: z.string().nullish(),
 
   motherName: z.string().min(2, 'Mother name is required'),
   motherStatus: z.enum(['ALIVE', 'LATE']).default('ALIVE'),
-  motherOccupation: z.string().optional(),
-  motherMobile: z.string().optional(),
+  motherOccupation: z.string().nullish(),
+  motherMobile: z.string().nullish(),
 
   // Dynamic Siblings
   siblingsList: z.array(
     z.object({
       name: z.string().min(1, 'Sibling name required'),
-      relation: z.enum(['ELDER_BROTHER', 'YOUNGER_BROTHER', 'ELDER_SISTER', 'YOUNGER_SISTER']),
-      maritalStatus: z.enum(['MARRIED', 'UNMARRIED']),
+      relation: z.enum(['ELDER_BROTHER', 'YOUNGER_BROTHER', 'ELDER_SISTER', 'YOUNGER_SISTER']).default('ELDER_BROTHER'),
+      maritalStatus: z.enum(['MARRIED', 'UNMARRIED']).default('UNMARRIED'),
     })
   ).default([]),
 
   // Career
   workNature: z.enum(['PRIVATE', 'GOVT', 'BUSINESS', 'NRI', 'NOT_WORKING']).default('PRIVATE'),
-  workSector: z.string().optional(),
-  businessType: z.string().optional(),
-  companyName: z.string().optional(),
-  designation: z.string().optional(),
-  workMode: z.string().optional(),
-  businessDetails: z.string().optional(),
-  monthlyIncome: z.string().optional(),
-  annualIncome: z.string().optional(),
-  workCity: z.string().optional(),
-  workMapLink: z.string().optional(),
+  workSector: z.string().nullish(),
+  businessType: z.string().nullish(),
+  companyName: z.string().nullish(),
+  designation: z.string().nullish(),
+  workMode: z.string().nullish(),
+  businessDetails: z.string().nullish(),
+  monthlyIncome: z.string().nullish(),
+  annualIncome: z.string().nullish(),
+  workCity: z.string().nullish(),
+  workMapLink: z.string().nullish(),
 
   // Property & Assets
-  familyStatus: z.string().optional().default(''),
+  familyStatus: z.string().nullish().default(''),
   houseType: z.enum(['OWN_HOUSE', 'OWN_APARTMENT', 'RENTED', 'ANCESTRAL']).default('OWN_HOUSE'),
-  houseSqft: z.string().optional(),
-  rentalIncomeMonthly: z.string().optional(),
-  agriculturalLandAcres: z.string().optional(),
-  vacantLandSqft: z.string().optional(),
-  totalNetAssets: z.string().optional(),
-  propertyComments: z.string().optional(),
+  houseSqft: z.string().nullish(),
+  rentalIncomeMonthly: z.string().nullish(),
+  agriculturalLandAcres: z.string().nullish(),
+  vacantLandSqft: z.string().nullish(),
+  totalNetAssets: z.string().nullish(),
+  propertyComments: z.string().nullish(),
 });
+
+const VALID_WORK_NATURES = ['PRIVATE', 'GOVT', 'BUSINESS', 'NRI', 'NOT_WORKING'] as const;
+const normalizeWorkNature = (val?: string | null): (typeof VALID_WORK_NATURES)[number] => {
+  const upper = String(val || '').toUpperCase();
+  if ((VALID_WORK_NATURES as readonly string[]).includes(upper)) return upper as any;
+  if (upper.includes('BUSI')) return 'BUSINESS';
+  if (upper.includes('GOV')) return 'GOVT';
+  if (upper.includes('NRI')) return 'NRI';
+  if (upper.includes('NOT')) return 'NOT_WORKING';
+  return 'PRIVATE';
+};
+
+const VALID_HOUSE_TYPES = ['OWN_HOUSE', 'OWN_APARTMENT', 'RENTED', 'ANCESTRAL'] as const;
+const normalizeHouseType = (val?: string | null): (typeof VALID_HOUSE_TYPES)[number] => {
+  const upper = String(val || '').toUpperCase();
+  if ((VALID_HOUSE_TYPES as readonly string[]).includes(upper)) return upper as any;
+  return 'OWN_HOUSE';
+};
 
 type Step2FormValues = z.infer<typeof step2Schema>;
 
@@ -120,7 +138,7 @@ export function Step2FamilyDetails({
 
       siblingsList: resolveInitialSiblings(initialData),
 
-      workNature: initialData?.workNature || initialData?.family?.workNature || initialData?.jathagamData?.workNature || 'PRIVATE',
+      workNature: normalizeWorkNature(initialData?.workNature || initialData?.family?.workNature || initialData?.jathagamData?.workNature),
       workSector: initialData?.workSector || initialData?.jathagamData?.workSector || '',
       businessType: initialData?.businessType || initialData?.jathagamData?.businessType || '',
       companyName: initialData?.companyName || initialData?.family?.organisation || initialData?.jathagamData?.companyName || '',
@@ -133,7 +151,7 @@ export function Step2FamilyDetails({
       workMapLink: initialData?.workMapLink || initialData?.family?.googleLocation || initialData?.jathagamData?.workMapLink || '',
 
       familyStatus: initialData?.familyStatus || initialData?.jathagamData?.familyStatus || '',
-      houseType: initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType || 'OWN_HOUSE',
+      houseType: normalizeHouseType(initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType),
       houseSqft: initialData?.houseSqft || initialData?.family?.houseSqFt || initialData?.jathagamData?.houseSqft || '',
       rentalIncomeMonthly: initialData?.rentalIncomeMonthly || initialData?.family?.rentalIncome || initialData?.jathagamData?.rentalIncomeMonthly || '',
       agriculturalLandAcres: initialData?.agriculturalLandAcres || initialData?.family?.thottam || initialData?.jathagamData?.agriculturalLandAcres || '',
@@ -167,7 +185,7 @@ export function Step2FamilyDetails({
 
         siblingsList: resolveInitialSiblings(initialData),
 
-        workNature: initialData?.workNature || initialData?.family?.workNature || initialData?.jathagamData?.workNature || 'PRIVATE',
+        workNature: normalizeWorkNature(initialData?.workNature || initialData?.family?.workNature || initialData?.jathagamData?.workNature),
         workSector: initialData?.workSector || initialData?.jathagamData?.workSector || '',
         businessType: initialData?.businessType || initialData?.jathagamData?.businessType || '',
         companyName: initialData?.companyName || initialData?.family?.organisation || initialData?.jathagamData?.companyName || '',
@@ -180,7 +198,7 @@ export function Step2FamilyDetails({
         workMapLink: initialData?.workMapLink || initialData?.family?.googleLocation || initialData?.jathagamData?.workMapLink || '',
 
         familyStatus: initialData?.familyStatus || initialData?.jathagamData?.familyStatus || '',
-      houseType: initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType || 'OWN_HOUSE',
+        houseType: normalizeHouseType(initialData?.houseType || initialData?.family?.houseType || initialData?.jathagamData?.houseType),
         houseSqft: initialData?.houseSqft || initialData?.family?.houseSqFt || initialData?.jathagamData?.houseSqft || '',
         rentalIncomeMonthly: initialData?.rentalIncomeMonthly || initialData?.family?.rentalIncome || initialData?.jathagamData?.rentalIncomeMonthly || '',
         agriculturalLandAcres: initialData?.agriculturalLandAcres || initialData?.family?.thottam || initialData?.jathagamData?.agriculturalLandAcres || '',
@@ -216,8 +234,22 @@ export function Step2FamilyDetails({
     onNext(cleanedData);
   };
 
+  const onFormInvalid = (formErrors: any) => {
+    console.warn('Step2 validation errors:', formErrors);
+    const firstKey = Object.keys(formErrors || {})[0];
+    if (firstKey) {
+      const el = document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus?.();
+      }
+      const msg = formErrors[firstKey]?.message || (language === 'TA' ? 'தயவுசெய்து தேவையான குடும்ப விவரங்களைச் சரிபார்க்கவும்.' : 'Please check required family details.');
+      alert(`${msg} (${firstKey})`);
+    }
+  };
+
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
+    <form onSubmit={handleSubmit(handleFormSubmit, onFormInvalid)} className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
       
       {/* 1. PARENTS DETAILS */}
       <div className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-primary/15 shadow-sm space-y-4 sm:space-y-6">

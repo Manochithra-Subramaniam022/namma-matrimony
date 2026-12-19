@@ -20,12 +20,12 @@ import {
 
 const step1Schema = z.object({
   // Contact & Demographics
-  whatsappNumber: z.string().optional().default(''),
-  username: z.string().optional(),
-  secondaryMobile: z.string().optional(),
-  email: z.string().email('Invalid email').optional().or(z.literal('')),
-  password: z.string().optional(),
-  confirmPassword: z.string().optional(),
+  whatsappNumber: z.string().nullish().default(''),
+  username: z.string().nullish(),
+  secondaryMobile: z.string().nullish(),
+  email: z.string().email('Invalid email').nullish().or(z.literal('')),
+  password: z.string().nullish(),
+  confirmPassword: z.string().nullish(),
   hideMobile: z.boolean().default(false),
   hideAddress: z.boolean().default(false),
   hidePhoto: z.boolean().default(false),
@@ -33,69 +33,69 @@ const step1Schema = z.object({
   // Demographics
   profileFor: z.string().default('SON'),
   fullName: z.string().min(2, 'Name is required'),
-  gender: z.enum(['MALE', 'FEMALE', 'TRANSGENDER']),
+  gender: z.enum(['MALE', 'FEMALE', 'TRANSGENDER']).default('MALE'),
   dob: z.string().min(1, 'Date of birth is required'),
-  birthTime: z.string().optional(),
-  birthPlace: z.string().optional(),
+  birthTime: z.string().nullish(),
+  birthPlace: z.string().nullish(),
   country: z.string().default('India'),
   state: z.string().default('Tamil Nadu'),
   city: z.string().min(1, 'City is required'),
-  address: z.string().min(3, 'Address is required'),
-  locationLandmark: z.string().optional(),
+  address: z.string().min(1, 'Address is required'),
+  locationLandmark: z.string().nullish(),
 
   // Community
   religion: z.string().default('Hindu'),
   caste: z.string().min(1, 'Caste is required'),
-  subCaste: z.string().optional(),
-  koottam: z.string().optional(),
-  customKoottam: z.string().optional(),
+  subCaste: z.string().nullish(),
+  koottam: z.string().nullish(),
+  customKoottam: z.string().nullish(),
 
   // Physical Attributes
-  heightCm: z.number().min(100).max(250),
-  weightKg: z.number().optional(),
-  physicalCondition: z.string().optional().default('NORMAL'),
-  complexion: z.string().optional().default(''),
-  motherTongue: z.string().optional().default(''),
+  heightCm: z.coerce.number().min(100).max(250).default(165),
+  weightKg: z.coerce.number().nullish(),
+  physicalCondition: z.string().nullish().default('NORMAL'),
+  complexion: z.string().nullish().default(''),
+  motherTongue: z.string().nullish().default(''),
 
   // Marital Status
-  maritalStatus: z.enum(['NEVER_MARRIED', 'DIVORCED', 'WIDOWED', 'AWAITING_DIVORCE']),
-  marriageYear: z.string().optional(),
-  divorceYear: z.string().optional(),
+  maritalStatus: z.enum(['NEVER_MARRIED', 'DIVORCED', 'WIDOWED', 'AWAITING_DIVORCE']).default('NEVER_MARRIED'),
+  marriageYear: z.string().nullish(),
+  divorceYear: z.string().nullish(),
   haveChildren: z.boolean().default(false),
-  childrenCount: z.number().optional(),
-  childrenDependency: z.enum(['DEPENDENT', 'NOT_DEPENDENT']).optional().default('DEPENDENT'),
-  childrenDetails: z.string().optional(),
+  childrenCount: z.coerce.number().nullish(),
+  childrenDependency: z.enum(['DEPENDENT', 'NOT_DEPENDENT']).nullish().default('DEPENDENT'),
+  childrenDetails: z.string().nullish(),
 
   // Habits
-  familyStatus: z.string().optional().default(''),
-  foodHabit: z.string().optional().default(''),
-  smokingHabit: z.string().optional().default(''),
-  drinkingHabit: z.string().optional().default(''),
+  familyStatus: z.string().nullish().default(''),
+  foodHabit: z.string().nullish().default(''),
+  smokingHabit: z.string().nullish().default(''),
+  drinkingHabit: z.string().nullish().default(''),
 
   // Astrology
-  rasi: z.string().optional(),
-  nakshatram: z.string().optional(),
+  rasi: z.string().nullish(),
+  nakshatram: z.string().nullish(),
   poruthaNakshatram: z.array(z.string()).default([]),
   doshams: z.array(z.string()).default([]),
-  dasaPlanet: z.string().optional(),
-  dasaYears: z.number().optional(),
-  dasaMonths: z.number().optional(),
-  dasaDays: z.number().optional(),
+  dasaPlanet: z.string().nullish(),
+  dasaYears: z.coerce.number().nullish(),
+  dasaMonths: z.coerce.number().nullish(),
+  dasaDays: z.coerce.number().nullish(),
 
   // Dynamic Education
   educationList: z.array(
     z.object({
       level: z.string().min(1, 'Level required'),
       degree: z.string().min(1, 'Degree required'),
-      institution: z.string().optional(),
+      institution: z.string().nullish(),
     })
   ).default([{ level: 'UG', degree: 'B.E / B.Tech', institution: '' }]),
 
   // Documents
-  photoUrl: z.string().optional(),
-  horoscopeUrl: z.string().optional(),
-  idProofUrl: z.string().optional(),
-  casteCertificateUrl: z.string().optional(),
+  photoUrl: z.string().nullish(),
+  horoscopeUrl: z.string().nullish(),
+  idProofUrl: z.string().nullish(),
+  casteCertificateUrl: z.string().nullish(),
 }).refine((data) => {
   if (data.password && data.confirmPassword && data.password !== data.confirmPassword) {
     return false;
@@ -623,8 +623,22 @@ export function Step1PersonalInfo({
 
   const availableNakshatras = selectedRasi ? nakshatraByRasi[selectedRasi] || [] : allNakshatras;
 
+  const onFormInvalid = (formErrors: any) => {
+    console.warn('Step1 validation errors:', formErrors);
+    const firstKey = Object.keys(formErrors || {})[0];
+    if (firstKey) {
+      const el = document.querySelector(`[name="${firstKey}"]`) as HTMLElement | null;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus?.();
+      }
+      const msg = formErrors[firstKey]?.message || (language === 'TA' ? 'தயவுசெய்து தேவையான விவரங்களைச் சரிபார்க்கவும்.' : 'Please check required fields.');
+      alert(`${msg} (${firstKey})`);
+    }
+  };
+
   return (
-    <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
+    <form onSubmit={handleSubmit(onFormSubmit, onFormInvalid)} className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
 
       {/* 1. CANDIDATE / VARAN DETAILS */}
       <div className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-primary/15 shadow-sm space-y-4 sm:space-y-6">
@@ -1331,7 +1345,7 @@ export function Step1PersonalInfo({
             maxSizeMB={10}
             bucket="profile photo"
             watermarkText="NAMMA MATRIMONY"
-            initialUrl={watch('photoUrl')}
+            initialUrl={watch('photoUrl') || undefined}
             onUploadSuccess={(url) => setValue('photoUrl', url)}
           />
 
@@ -1340,7 +1354,7 @@ export function Step1PersonalInfo({
             accept="image/*,application/pdf"
             maxSizeMB={10}
             bucket="horoscope"
-            initialUrl={watch('horoscopeUrl')}
+            initialUrl={watch('horoscopeUrl') || undefined}
             onUploadSuccess={(url) => setValue('horoscopeUrl', url)}
           />
 
@@ -1349,7 +1363,7 @@ export function Step1PersonalInfo({
             accept="image/*,application/pdf"
             maxSizeMB={50}
             bucket="Govt id, Community Certificate"
-            initialUrl={watch('idProofUrl')}
+            initialUrl={watch('idProofUrl') || undefined}
             onUploadSuccess={(url) => setValue('idProofUrl', url)}
           />
 
@@ -1358,7 +1372,7 @@ export function Step1PersonalInfo({
             accept="image/*,application/pdf"
             maxSizeMB={50}
             bucket="Govt id, Community Certificate"
-            initialUrl={watch('casteCertificateUrl')}
+            initialUrl={watch('casteCertificateUrl') || undefined}
             onUploadSuccess={(url) => setValue('casteCertificateUrl', url)}
           />
         </div>
