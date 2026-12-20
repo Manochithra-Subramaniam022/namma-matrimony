@@ -1175,10 +1175,22 @@ export default function ProfilePage() {
                           </div>
 
                           <div className="pt-1 flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                              <span>{language === 'TA' ? 'சரிபார்க்கப்பட்டது' : 'Verified'}</span>
-                            </span>
+                            {String(candidate.status || '').toUpperCase() === 'APPROVED' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                                <span>{language === 'TA' ? 'சரிபார்க்கப்பட்டது' : 'Verified'}</span>
+                              </span>
+                            ) : String(candidate.status || '').toUpperCase() === 'REJECTED' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-300">
+                                <ShieldCheck className="w-3 h-3 text-rose-600" />
+                                <span>{language === 'TA' ? 'நிராகரிக்கப்பட்டது (திருத்தம் தேவை)' : 'Rejected (Needs Update)'}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                                <ShieldCheck className="w-3 h-3 text-amber-600" />
+                                <span>{language === 'TA' ? 'சரிபார்ப்பில் உள்ளது' : 'Under Review'}</span>
+                              </span>
+                            )}
                             {cHeight && (
                               <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
                                 {cHeight}
@@ -1187,6 +1199,35 @@ export default function ProfilePage() {
                           </div>
                         </div>
                       </div>
+
+                      {/* REJECTION NOTIFICATION BANNER */}
+                      {String(candidate.status || '').toUpperCase() === 'REJECTED' && (
+                        <div className="mx-4 sm:mx-6 mb-3 p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 space-y-2">
+                          <div className="text-xs leading-relaxed">
+                            <p className="font-black text-rose-800">
+                              {language === 'TA'
+                                ? '⚠️ நிர்வாகத்தால் நிராகரிக்கப்பட்டது — விவரங்களைச் சரிபார்த்து புதுப்பிக்கவும்'
+                                : '⚠️ Rejected by Admin — Please recheck and update your profile'}
+                            </p>
+                            {candidate.rejectedReason && (
+                              <p className="text-[11px] text-rose-800 mt-0.5">
+                                <strong>{language === 'TA' ? 'காரணம்:' : 'Reason:'}</strong> {candidate.rejectedReason}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              localStorage.setItem('namma_matrimony_draft', JSON.stringify(candidate));
+                              window.location.href = `/register?edit=${encodeURIComponent(cDisplayId)}`;
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{language === 'TA' ? 'திருத்தி மீண்டும் சமர்ப்பிக்கவும்' : 'Edit & Resubmit for Approval'}</span>
+                          </button>
+                        </div>
+                      )}
 
                       {/* 4 ACTION BUTTONS FOR EACH CANDIDATE */}
                       <div className="bg-[#FFFDF9] border-t border-primary/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">

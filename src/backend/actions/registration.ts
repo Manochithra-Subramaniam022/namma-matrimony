@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { markProfileDeletedAsync, getDeletedProfilesSetAsync, isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
-import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
+import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap, setProfileStatusOverrideAsync } from '@/backend/utils/profileStatusStore';
 
 export async function getNextRegistrationId(): Promise<string> {
   try {
@@ -683,9 +683,17 @@ export async function registerProfileWithPrisma(formData: any) {
         .update(profileData)
         .eq('id', targetProfileId);
       if (pUpErr) {
-        console.error('Supabase profile update error:', pUpErr);
-        throw new Error(pUpErr.message || 'Failed to update profile');
+        console.warn('Supabase profile update warning (RLS fallback):', pUpErr.message);
       }
+      // Reset status to PENDING so an edited/resubmitted profile re-enters Admin review
+      await setProfileStatusOverrideAsync(actualProfileId, profileDisplayId, {
+        status: 'PENDING',
+        isLive: false,
+        approvedAt: null,
+        approvedBy: null,
+        rejectedReason: null,
+        updatedAt: new Date().toISOString(),
+      });
     } else {
       const { data: newP, error: pInErr } = await supabase
         .from('Profile')

@@ -1234,14 +1234,22 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${isApproved
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                              : 'bg-amber-50 text-amber-700 border-amber-300'
+                              : String(c.status || '').toUpperCase() === 'REJECTED'
+                                ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                : 'bg-amber-50 text-amber-700 border-amber-300'
                               }`}
                           >
-                            <ShieldCheck className="w-3 h-3" />
+                            {String(c.status || '').toUpperCase() === 'REJECTED' ? (
+                              <AlertCircle className="w-3 h-3 text-rose-600" />
+                            ) : (
+                              <ShieldCheck className="w-3 h-3" />
+                            )}
                             <span>
                               {isApproved
                                 ? (language === 'TA' ? 'சரிபார்க்கப்பட்டது' : 'Verified')
-                                : (language === 'TA' ? 'சரிபார்ப்பில் உள்ளது' : 'Under Review')}
+                                : String(c.status || '').toUpperCase() === 'REJECTED'
+                                  ? (language === 'TA' ? 'நிராகரிக்கப்பட்டது (திருத்தம் தேவை)' : 'Rejected (Needs Update)')
+                                  : (language === 'TA' ? 'சரிபார்ப்பில் உள்ளது' : 'Under Review')}
                             </span>
                           </span>
                         </div>
@@ -1293,6 +1301,37 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                           </button>
                         </div>
                       </div>
+                      {/* REJECTION NOTIFICATION BANNER */}
+                      {String(c.status || '').toUpperCase() === 'REJECTED' && (
+                        <div className="mt-2 p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 space-y-2">
+                          <div className="flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            <div className="text-xs leading-relaxed">
+                              <p className="font-black">
+                                {language === 'TA'
+                                  ? 'நிர்வாகத்தால் நிராகரிக்கப்பட்டது — விவரங்களைச் சரிபார்த்து புதுப்பிக்கவும்'
+                                  : 'Rejected by Admin — Please recheck and update your profile'}
+                              </p>
+                              {c.rejectedReason && (
+                                <p className="text-[11px] text-rose-800 mt-0.5">
+                                  <strong>{language === 'TA' ? 'காரணம்:' : 'Reason:'}</strong> {c.rejectedReason}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              localStorage.setItem('namma_matrimony_draft', JSON.stringify(c));
+                              window.location.href = `/register?edit=${encodeURIComponent(dispId)}`;
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{language === 'TA' ? 'திருத்தி மீண்டும் சமர்ப்பிக்கவும்' : 'Edit & Resubmit for Approval'}</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

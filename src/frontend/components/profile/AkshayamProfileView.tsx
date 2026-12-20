@@ -696,9 +696,32 @@ export default function AkshayamProfileView({
 
   // Contact & Privacy Details
   const rawMobile = profile?.userContact?.mobile || profile?.whatsappNumber || profile?.primaryMobile || profile?.profileCreatedBy || '';
-  const loggedMob = typeof window !== 'undefined' ? (localStorage.getItem('namma_user_mobile') || '').replace(/\D/g, '').slice(-10) : '';
-  const ownerMob = String(profile?.profileCreatedBy || rawMobile || '').replace(/\D/g, '').slice(-10);
-  const isOwnProfile = Boolean(onEdit || onDelete || (loggedMob.length >= 10 && ownerMob.length >= 10 && loggedMob === ownerMob));
+  const isOwnProfile = (() => {
+    if (onEdit || onDelete) return true;
+    if (typeof window === 'undefined') return false;
+    let loggedMob = (localStorage.getItem('namma_user_mobile') || '').replace(/\D/g, '').slice(-10);
+    if (!loggedMob) {
+      try {
+        const uStr = localStorage.getItem('namma_thanivivaram_user');
+        if (uStr) loggedMob = String(JSON.parse(uStr)?.mobile || '').replace(/\D/g, '').slice(-10);
+      } catch { }
+    }
+    const ownerMob = String(profile?.accountMobile || profile?.profileCreatedBy || rawMobile || '').replace(/\D/g, '').slice(-10);
+    if (loggedMob.length >= 10 && ownerMob.length >= 10 && loggedMob === ownerMob) return true;
+    try {
+      const regs = JSON.parse(localStorage.getItem('namma_registrations') || '[]');
+      if (Array.isArray(regs)) {
+        const pDisp = String(profile?.displayId || profile?.registrationId || '').trim().toLowerCase();
+        const pId = String(profile?.id || '').trim().toLowerCase();
+        return regs.some((r: any) => {
+          const rDisp = String(r?.displayId || r?.registrationId || '').trim().toLowerCase();
+          const rId = String(r?.id || '').trim().toLowerCase();
+          return (pDisp && rDisp && pDisp === rDisp) || (pId && rId && pId === rId);
+        });
+      }
+    } catch { }
+    return false;
+  })();
   const isAccessGranted = isOwnProfile || phoneRequestStatus === 'ACCEPTED' || dataRequestStatus === 'ACCEPTED';
   const primaryMobile = (isMobileHidden && !isAccessGranted) && rawMobile
     ? `${rawMobile.slice(0, 3)}****${rawMobile.slice(-2)} (பாதுகாக்கப்பட்டது)`
