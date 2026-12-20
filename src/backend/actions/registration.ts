@@ -420,16 +420,8 @@ export async function registerProfileWithPrisma(formData: any) {
           ? 'UPPER_MIDDLE'
           : 'MIDDLE';
 
-    const foodMap = (val?: string): any => {
-      const v = (val || '').toLowerCase();
-      if (v.includes('veg') && !v.includes('non')) return 'VEG';
-      if (v.includes('non')) return 'NON_VEG';
-      if (v.includes('egg')) return 'EGGETARIAN';
-      return 'REGULAR';
-    };
-
-    // Map habits
-    const habitMap = (val: string): any => {
+    // Map habits (Profile.foodHabits, drinkingHabits, smokingHabits all use Postgres enum "Habit": NONE | OCCASIONAL | REGULAR)
+    const habitMap = (val?: string): any => {
       if (!val || val.toLowerCase() === 'no') return 'NONE';
       if (val.toLowerCase().includes('occasion')) return 'OCCASIONAL';
       return 'REGULAR';
@@ -568,7 +560,7 @@ export async function registerProfileWithPrisma(formData: any) {
       skinColour: formData.complexion || 'WHEATISH',
       maritalStatus,
       familyStatus: dbFamilyStatus,
-      foodHabits: foodMap(formData.foodHabit),
+      foodHabits: habitMap(formData.foodHabit),
       drinkingHabits: habitMap(formData.drinkingHabit),
       smokingHabits: habitMap(formData.smokingHabit),
       rasi: formData.rasi || null,
