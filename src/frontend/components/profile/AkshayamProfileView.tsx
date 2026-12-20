@@ -696,7 +696,10 @@ export default function AkshayamProfileView({
 
   // Contact & Privacy Details
   const rawMobile = profile?.userContact?.mobile || profile?.whatsappNumber || profile?.primaryMobile || profile?.profileCreatedBy || '';
-  const isAccessGranted = phoneRequestStatus === 'ACCEPTED' || dataRequestStatus === 'ACCEPTED';
+  const loggedMob = typeof window !== 'undefined' ? (localStorage.getItem('namma_user_mobile') || '').replace(/\D/g, '').slice(-10) : '';
+  const ownerMob = String(profile?.profileCreatedBy || rawMobile || '').replace(/\D/g, '').slice(-10);
+  const isOwnProfile = Boolean(onEdit || onDelete || (loggedMob.length >= 10 && ownerMob.length >= 10 && loggedMob === ownerMob));
+  const isAccessGranted = isOwnProfile || phoneRequestStatus === 'ACCEPTED' || dataRequestStatus === 'ACCEPTED';
   const primaryMobile = (isMobileHidden && !isAccessGranted) && rawMobile
     ? `${rawMobile.slice(0, 3)}****${rawMobile.slice(-2)} (பாதுகாக்கப்பட்டது)`
     : rawMobile || null;
@@ -705,7 +708,7 @@ export default function AkshayamProfileView({
   const emailAddress = rawEmail && !rawEmail.includes('@nammamatrimony.local') && rawEmail.includes('@') ? rawEmail : null;
 
   const fullAddress = profile?.houseAddress || profile?.address || fam.houseAddress || '';
-  const residentialAddress = isAddressHidden
+  const residentialAddress = (isAddressHidden && !isOwnProfile)
     ? (language === 'TA' ? `🔒 இருப்பிடம் மறைக்கப்பட்டுள்ளது (${profile?.city || 'தமிழ்நாடு'})` : `🔒 Address Protected (${profile?.city || 'Tamil Nadu'})`)
     : (fullAddress || `${profile?.city || ''}${profile?.city && profile?.state ? ', ' : ''}${profile?.state || ''}` || null);
 
@@ -989,30 +992,32 @@ export default function AkshayamProfileView({
               </button>
             )}
 
-            {/* Request Data Action Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setRequestModalType('BOTH');
-                setIsDataRequestModalOpen(true);
-              }}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${dataRequestStatus === 'ACCEPTED'
-                ? 'bg-emerald-600 text-white'
-                : dataRequestStatus === 'PENDING'
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-primary hover:bg-primary-light text-white'
-                }`}
-              title="Request Contact & Photo"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>
-                {dataRequestStatus === 'ACCEPTED'
-                  ? (language === 'TA' ? 'அனுமதிக்கப்பட்டது' : 'Access Granted')
+            {/* Request Data Action Button (hidden on user's own profile) */}
+            {!isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestModalType('BOTH');
+                  setIsDataRequestModalOpen(true);
+                }}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${dataRequestStatus === 'ACCEPTED'
+                  ? 'bg-emerald-600 text-white'
                   : dataRequestStatus === 'PENDING'
-                    ? (language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested')
-                    : (language === 'TA' ? 'அனுமதி கோரவும்' : 'Request Access')}
-              </span>
-            </button>
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-primary hover:bg-primary-light text-white'
+                  }`}
+                title="Request Contact & Photo"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>
+                  {dataRequestStatus === 'ACCEPTED'
+                    ? (language === 'TA' ? 'அனுமதிக்கப்பட்டது' : 'Access Granted')
+                    : dataRequestStatus === 'PENDING'
+                      ? (language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested')
+                      : (language === 'TA' ? 'அனுமதி கோரவும்' : 'Request Access')}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1109,8 +1114,9 @@ export default function AkshayamProfileView({
                 )}
               </div>
 
-              {/* Photo Access Request Button */}
-              <div className="mt-2 text-center no-print">
+              {/* Photo Access Request Button (hidden on user's own profile) */}
+              {!isOwnProfile && (
+                <div className="mt-2 text-center no-print">
                 {photoRequestStatus === 'ACCEPTED' ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300 px-2.5 py-1 rounded-full shadow-2xs">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -1134,7 +1140,8 @@ export default function AkshayamProfileView({
                     <span>{language === 'TA' ? '📷 புகைப்படம் கோரவும்' : 'Request Photo'}</span>
                   </button>
                 )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Candidate Highlights */}
@@ -2030,7 +2037,7 @@ export default function AkshayamProfileView({
                 )}
 
                 {/* Request Contact Button if Hidden */}
-                {isMobileHidden && phoneRequestStatus !== 'ACCEPTED' && (
+                {!isOwnProfile && isMobileHidden && phoneRequestStatus !== 'ACCEPTED' && (
                   <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
                     <div className="flex items-center gap-2">
                       <Lock className="w-4 h-4 text-amber-700 shrink-0" />
