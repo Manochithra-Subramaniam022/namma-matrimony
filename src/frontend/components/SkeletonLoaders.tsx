@@ -16,7 +16,7 @@ export function MatchCardsGridSkeleton({ count = 6 }: { count?: number }) {
     <div className="row g-3 g-md-4" aria-label="Loading profiles">
       {Array.from({ length: count }).map((_, idx) => (
         <div key={idx} className="col-12 col-md-6 col-lg-4">
-          <div className="h-100 bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/10 overflow-hidden shadow-xs p-4 sm:p-5 space-y-4">
+          <div className="h-full bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/10 overflow-hidden shadow-xs p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <SkeletonBlock className="h-5 w-24 rounded-full" />
               <SkeletonBlock className="h-5 w-20 rounded-md" />
