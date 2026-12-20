@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle, ArrowLeft, Sparkles, Heart, User, Check, ShieldCheck, MapPin, Briefcase } from 'lucide-react';
 import { BRANDING } from '@/constants/branding';
 
@@ -248,10 +249,10 @@ export function Step4Payment({
         </button>
       </div>
 
-      {/* 4. CELEBRATORY SUCCESS MODAL */}
-      {showSuccessModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3.5 sm:p-4 animate-in fade-in duration-300">
-          <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-10 max-w-md w-full shadow-2xl border-2 border-[#D4AF37]/50 text-center space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden">
+      {/* 4. CELEBRATORY SUCCESS MODAL (rendered via portal above all page layers) */}
+      {showSuccessModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-3.5 sm:p-4 overflow-y-auto animate-in fade-in duration-300">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl border-2 border-[#D4AF37]/50 text-center space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200 relative my-auto">
 
             <div className="h-2.5 w-full bg-gradient-to-r from-primary via-[#D4AF37] to-primary absolute top-0 inset-x-0"></div>
 
@@ -325,7 +326,8 @@ export function Step4Payment({
               </a>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
