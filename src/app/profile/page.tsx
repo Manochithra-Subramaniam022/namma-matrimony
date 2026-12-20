@@ -1080,7 +1080,7 @@ export default function ProfilePage() {
                       className="col-12 col-md-6"
                     >
                     <div
-                      className="h-100 bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/20 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
+                      className="h-full bg-white rounded-2xl sm:rounded-3xl border-2 border-primary/20 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
                     >
                       {/* Top Header Row of Card */}
                       <div className="bg-gradient-to-r from-primary/10 via-[#FFFDF9] to-primary/5 px-4 sm:px-6 py-3 border-b border-primary/10 flex flex-wrap items-center justify-between gap-2">
@@ -1230,7 +1230,7 @@ export default function ProfilePage() {
                       )}
 
                       {/* 4 ACTION BUTTONS FOR EACH CANDIDATE */}
-                      <div className="bg-[#FFFDF9] border-t border-primary/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="bg-[#FFFDF9] border-t border-primary/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleOpenCandidateView(candidate)}

@@ -2048,37 +2048,6 @@ export default function LandingPage() {
                 : `${BRANDING.tagline} • ${BRANDING.subTagline}`}
             </p>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-6 gap-y-2 text-xs font-semibold text-gray-500 pt-2 px-2">
-              <a href="#how-it-works" className="hover:text-primary transition-colors">
-                {language === 'TA' ? 'எப்படி செயல்படுகிறது' : 'How It Works'}
-              </a>
-              <span className="hidden sm:inline text-gray-300">•</span>
-              <a href="#features" className="hover:text-primary transition-colors">
-                {language === 'TA' ? 'சிறப்பம்சங்கள்' : 'Features'}
-              </a>
-              <span className="hidden sm:inline text-gray-300">•</span>
-              <Link href="/register" className="text-primary font-bold hover:underline">
-                {language === 'TA' ? 'வரன் பதிவு' : 'Register'}
-              </Link>
-              <span className="hidden sm:inline text-gray-300">•</span>
-              <button
-                type="button"
-                onClick={() => setIsProfileDrawerOpen(true)}
-                className="text-primary font-bold hover:underline cursor-pointer"
-              >
-                {language === 'TA' ? 'எனது சுயவிவரம் (பயோடேட்டா)' : 'My Profile / Biodata'}
-              </button>
-              <span className="hidden sm:inline text-gray-300">•</span>
-              <Link
-                href="/admin"
-                className="text-gray-400 hover:text-primary transition-colors inline-flex items-center gap-1 font-medium"
-                title="Open Admin Console"
-              >
-                <span>{language === 'TA' ? 'நிர்வாக பலகை' : 'Admin Console'}</span>
-                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-              </Link>
-            </div>
-
             <div className="pt-4 sm:pt-6 border-t border-gray-100 text-xs text-gray-400 px-2 leading-relaxed">
               <p>
                 © {new Date().getFullYear()} {BRANDING.brandName}.{' '}
