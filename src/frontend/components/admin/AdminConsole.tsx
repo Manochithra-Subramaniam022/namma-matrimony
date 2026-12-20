@@ -207,9 +207,18 @@ export default function AdminConsole() {
     }
   };
 
-  // Check auth status on mount
+  // Check auth status on mount (require explicit login in current browser session)
   useEffect(() => {
     const checkAuthStatus = async () => {
+      const sessionToken = typeof window !== 'undefined' ? sessionStorage.getItem('namma_admin_token') : null;
+      if (!sessionToken) {
+        setIsAuthenticated(false);
+        setAdminUsername('');
+        setAdminPassword('');
+        setIsLoading(false);
+        return;
+      }
+
       try {
         const res = await fetch('/api/admin/auth', {
           headers: getAuthHeaders(),
@@ -219,6 +228,9 @@ export default function AdminConsole() {
           setIsAuthenticated(true);
           fetchProfiles(true);
         } else {
+          if (typeof window !== 'undefined') {
+            sessionStorage.removeItem('namma_admin_token');
+          }
           setIsAuthenticated(false);
           setAdminUsername('');
           setAdminPassword('');

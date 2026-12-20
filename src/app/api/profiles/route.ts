@@ -72,7 +72,7 @@ export async function GET(req: NextRequest) {
         return true;
       })
       .map((p: any) => applyStatusOverrideFromMap(p, statusMap))
-      .filter((p: any) => p.status !== 'REJECTED');
+      .filter((p: any) => p.status === 'APPROVED');
 
     // Enrich each profile with Family, Expectations, Sibling, and Education data
     const enriched = await Promise.all(
