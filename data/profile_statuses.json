@@ -1,0 +1,130 @@
+{
+  "id:b58476d4-b240-4fff-9208-631d08a34553": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:19:33.289Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:19:33.289Z"
+  },
+  "disp:nm-0002": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:19:33.289Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:19:33.289Z"
+  },
+  "id:369318cc-f13e-4569-a328-9c2a060e923e": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:28:04.352Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:28:04.352Z"
+  },
+  "disp:nm-0003": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:28:04.352Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:28:04.352Z"
+  },
+  "id:eb3b7ae7-d312-4349-a67f-a3df3ab7c0e5": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:28:49.410Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:28:49.410Z"
+  },
+  "disp:nm-0004": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:28:49.410Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:28:49.410Z"
+  },
+  "id:a3d9f6cf-e6a3-43dc-b52e-e4d0381d79d1": {
+    "status": "REJECTED",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": "ஜாதகக் கட்ட விவரங்கள் தவறாக உள்ளன",
+    "updatedAt": "2026-12-11T06:29:04.335Z"
+  },
+  "disp:test-1795536046011": {
+    "status": "REJECTED",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": "ஜாதகக் கட்ட விவரங்கள் தவறாக உள்ளன",
+    "updatedAt": "2026-12-11T06:29:04.335Z"
+  },
+  "id:2a576a23-656c-4540-9e2a-94aec5d72f64": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:29:10.870Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:29:10.870Z"
+  },
+  "disp:nm-0001": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:29:10.870Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:29:10.870Z"
+  },
+  "id:29ed8301-e34f-4f65-ab33-7ef87b3b2c3a": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:29:17.193Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:29:17.193Z"
+  },
+  "disp:nm-0006": {
+    "status": "APPROVED",
+    "isLive": true,
+    "approvedAt": "2026-12-11T06:29:17.193Z",
+    "approvedBy": "ADMIN_CONSOLE",
+    "rejectedReason": null,
+    "updatedAt": "2026-12-11T06:29:17.193Z"
+  },
+  "id:a1c3c845-c3fd-44d9-b8c3-f3a3a443dea3": {
+    "status": "PENDING",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": null,
+    "updatedAt": "2026-12-22T15:25:33.710Z"
+  },
+  "disp:nm-0008": {
+    "status": "PENDING",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": null,
+    "updatedAt": "2026-12-22T15:25:33.710Z"
+  },
+  "id:27b44fa0-2027-489c-a00b-4943865d0498": {
+    "status": "PENDING",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": null,
+    "updatedAt": "2026-12-22T17:00:45.531Z"
+  },
+  "disp:nm-0012": {
+    "status": "PENDING",
+    "isLive": false,
+    "approvedAt": null,
+    "approvedBy": null,
+    "rejectedReason": null,
+    "updatedAt": "2026-12-22T17:00:45.531Z"
+  }
+}

@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import { BRANDING } from '@/constants/branding';
+import { loadPathivalarDecisions, savePathivalarDecisions } from '@/frontend/utils/pathivalarSession';
 import BrandLogo from '../BrandLogo';
 import ProfileDrawer from '@/frontend/components/profile/ProfileDrawer';
 import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileView';
@@ -43,6 +44,7 @@ import {
   Layers,
   Briefcase,
   LogIn,
+  PlusCircle,
   LogOut,
   UserCheck,
   ChevronDown,
@@ -83,6 +85,24 @@ export default function LandingPage() {
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [dataRequestTarget, setDataRequestTarget] = useState<any | null>(null);
   const [isDataRequestModalOpen, setIsDataRequestModalOpen] = useState(false);
+  const [sentRequestsStatusMap, setSentRequestsStatusMap] = useState<Record<string, string>>({});
+
+  const refreshSentRequestsStatus = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = JSON.parse(localStorage.getItem('namma_sent_requests') || '[]');
+      if (Array.isArray(saved)) {
+        const nextMap: Record<string, string> = {};
+        saved.forEach((r: any) => {
+          if (r?.status) {
+            if (r.targetDisplayId) nextMap[String(r.targetDisplayId).toLowerCase()] = r.status;
+            if (r.targetProfileId) nextMap[String(r.targetProfileId).toLowerCase()] = r.status;
+          }
+        });
+        setSentRequestsStatusMap(nextMap);
+      }
+    } catch { }
+  };
 
   // User Authentication & Pathivalar Vivaram Login State
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -125,10 +145,13 @@ export default function LandingPage() {
   useEffect(() => {
     checkUnreadNotifications();
     checkLoginState();
+    refreshSentRequestsStatus();
 
     const handleAuthChange = () => {
       checkLoginState();
+      setProfileDecisions(loadPathivalarDecisions());
       checkUnreadNotifications();
+      refreshSentRequestsStatus();
       handleSearchProfiles(false);
     };
 
@@ -136,17 +159,23 @@ export default function LandingPage() {
       if (checkLoginState()) {
         handleSearchProfiles(false);
         checkUnreadNotifications();
+        refreshSentRequestsStatus();
       }
+    };
+
+    const handleRequestsUpdate = () => {
+      checkUnreadNotifications();
+      refreshSentRequestsStatus();
     };
 
     window.addEventListener('storage', handleAuthChange);
     window.addEventListener('namma_auth_changed', handleAuthChange);
-    window.addEventListener('namma_requests_updated', checkUnreadNotifications);
+    window.addEventListener('namma_requests_updated', handleRequestsUpdate);
     window.addEventListener('focus', handleFocusRefresh);
     return () => {
       window.removeEventListener('storage', handleAuthChange);
       window.removeEventListener('namma_auth_changed', handleAuthChange);
-      window.removeEventListener('namma_requests_updated', checkUnreadNotifications);
+      window.removeEventListener('namma_requests_updated', handleRequestsUpdate);
       window.removeEventListener('focus', handleFocusRefresh);
     };
   }, []);
@@ -219,10 +248,7 @@ export default function LandingPage() {
   // Load Decisions from localStorage on mount
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('namma_profile_decisions');
-      if (saved) {
-        setProfileDecisions(JSON.parse(saved));
-      }
+      setProfileDecisions(loadPathivalarDecisions());
       const savedHideSeen = localStorage.getItem('namma_hide_already_seen');
       if (savedHideSeen !== null) {
         setHideAlreadySeen(savedHideSeen === 'true');
@@ -267,9 +293,7 @@ export default function LandingPage() {
         };
       }
 
-      try {
-        localStorage.setItem('namma_profile_decisions', JSON.stringify(updated));
-      } catch { }
+      savePathivalarDecisions(updated);
 
       return updated;
     });
@@ -310,9 +334,7 @@ export default function LandingPage() {
     setProfileDecisions((prev) => {
       const updated = { ...prev };
       delete updated[key];
-      try {
-        localStorage.setItem('namma_profile_decisions', JSON.stringify(updated));
-      } catch { }
+      savePathivalarDecisions(updated);
       return updated;
     });
     const pName = profile.name || profile.fullName || (language === 'TA' ? 'வரன்' : 'Profile');
@@ -341,9 +363,7 @@ export default function LandingPage() {
           updatedAt: current?.updatedAt || new Date().toISOString(),
         },
       };
-      try {
-        localStorage.setItem('namma_profile_decisions', JSON.stringify(updated));
-      } catch { }
+      savePathivalarDecisions(updated);
       return updated;
     });
   };
@@ -540,8 +560,9 @@ export default function LandingPage() {
         dosham: doshamPreference,
         rasi: rasiPreference.length > 0 ? rasiPreference.join(',') : 'Any',
         nakshatra: nakshatraPreference.length > 0 ? nakshatraPreference.join(',') : 'Any',
+        limit: '200',
         ...(mob ? { userMobile: mob } : {}),
-        ...(currentViewerCaste ? { viewerCaste: currentViewerCaste, viewerCasteMode: 'ALL_CASTE' } : {}),
+        ...(currentViewerCaste ? { viewerCaste: currentViewerCaste, viewerCasteMode } : {}),
       });
 
       const res = await fetch(`/api/profiles?${params.toString()}`, { cache: 'no-store' });
@@ -829,29 +850,52 @@ export default function LandingPage() {
             {openActionCardId === pKey && (
               <div className="mt-2 p-2.5 bg-gradient-to-b from-[#FFFDF9] to-white rounded-xl border border-primary/20 shadow-md space-y-2 animate-in fade-in zoom-in-95 duration-150">
                 {/* 1. Request Contact / Photo Option */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenActionCardId(null);
-                    if (!isLoggedIn) {
-                      setIsProfileDrawerOpen(true);
-                      showToast(
-                        language === 'TA'
-                          ? 'உண்மையான வரன்களின் தொடர்பு எண் பெற பதிவாளர் விவரத்தில் உள்நுழையவும்.'
-                          : 'Please login to Pathivalar Vivaram to request contact details.',
-                        'info'
-                      );
-                      return;
-                    }
-                    setDataRequestTarget(p);
-                    setIsDataRequestModalOpen(true);
-                  }}
-                  className="w-full py-2 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-                  title={language === 'TA' ? 'தொடர்பு எண் மற்றும் புகைப்படத்தை கோரவும்' : 'Request contact number and photo'}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                  <span>{language === 'TA' ? '📱 தொடர்பு எண் / புகைப்படம் கோரவும்' : 'Request Phone / Photo'}</span>
-                </button>
+                {(() => {
+                  const reqSt =
+                    sentRequestsStatusMap[String(pDisplayId || '').toLowerCase()] ||
+                    sentRequestsStatusMap[String(p.id || '').toLowerCase()] ||
+                    '';
+                  const isLocked = reqSt === 'PENDING' || reqSt === 'ACCEPTED';
+                  return (
+                    <button
+                      type="button"
+                      disabled={isLocked}
+                      onClick={() => {
+                        if (isLocked) return;
+                        setOpenActionCardId(null);
+                        if (!isLoggedIn) {
+                          setIsProfileDrawerOpen(true);
+                          showToast(
+                            language === 'TA'
+                              ? 'உண்மையான வரன்களின் தொடர்பு எண் பெற பதிவாளர் விவரத்தில் உள்நுழையவும்.'
+                              : 'Please login to Pathivalar Vivaram to request contact details.',
+                            'info'
+                          );
+                          return;
+                        }
+                        setDataRequestTarget(p);
+                        setIsDataRequestModalOpen(true);
+                      }}
+                      className={`w-full py-2 px-3 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs ${
+                        reqSt === 'ACCEPTED'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-not-allowed'
+                          : reqSt === 'PENDING'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300 cursor-not-allowed opacity-90'
+                            : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300 cursor-pointer'
+                      }`}
+                      title={isLocked ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent') : (language === 'TA' ? 'தொடர்பு எண் மற்றும் புகைப்படத்தை கோரவும்' : 'Request contact number and photo')}
+                    >
+                      {isLocked ? <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" /> : <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />}
+                      <span>
+                        {reqSt === 'ACCEPTED'
+                          ? (language === 'TA' ? '✓ அனுமதி வழங்கப்பட்டது' : 'Access Granted')
+                          : reqSt === 'PENDING'
+                            ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent')
+                            : (language === 'TA' ? '📱 தொடர்பு எண் / புகைப்படம் கோரவும்' : 'Request Phone / Photo')}
+                      </span>
+                    </button>
+                  );
+                })()}
 
                 {/* 2. Decisions (Shortlist, Hold, Seen) */}
                 {(activeDecisionTab === 'SEEN' || (activeDecisionTab as any) === 'REMOVED') ? (
@@ -1015,7 +1059,7 @@ export default function LandingPage() {
                 >
                   <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
                   <LogIn className="w-3.5 h-3.5 text-amber-700 shrink-0 group-hover:scale-110 transition-transform" />
-                  <span>{language === 'TA' ? 'பதிவாளர் விவரம் பதிவு செய்க' : 'Pathivalar Vivaram Sign Up'}</span>
+                  <span>{language === 'TA' ? 'உள்நுழைக / புதிய பதிவு' : 'Log In / Sign Up'}</span>
                 </button>
               )}
 
@@ -1039,7 +1083,7 @@ export default function LandingPage() {
         </header>
 
         {/* 3. HERO SECTION */}
-        <section className="relative overflow-hidden pt-5 pb-4 sm:pt-7 sm:pb-5 bg-gradient-to-b from-[#FFFDF9] via-[#FAF6F0] to-[#FFFDF9]">
+        <section className="relative overflow-hidden pt-5 pb-2 sm:pt-6 sm:pb-2.5 bg-gradient-to-b from-[#FFFDF9] via-[#FAF6F0] to-[#FFFDF9]">
           <div className="container-fluid px-3 px-sm-4 px-lg-5 relative z-10">
             <div className="text-center w-full mx-auto space-y-3 sm:space-y-3.5">
               {/* Auspicious Badge */}
@@ -1537,35 +1581,44 @@ export default function LandingPage() {
         </section>
 
         {/* 3.5 MATCHING PROFILES SECTION (FILTER RESULTS) */}
-        <section id="matching-results" className="pt-5 pb-8 sm:pt-6 sm:pb-10 md:pt-7 md:pb-12 bg-[#FFFDF9] border-b border-primary/10">
+        <section id="matching-results" className="pt-2 pb-8 sm:pt-3 sm:pb-10 md:pt-4 md:pb-12 bg-[#FFFDF9] border-b border-primary/10">
           <div className="container-fluid px-3 px-sm-4 px-lg-5">
 
             {/* Section Header */}
-            <div className="text-center max-w-2xl mx-auto mb-5 sm:mb-6">
+            <div className="w-full max-w-4xl mx-auto flex flex-col items-center text-center mb-5 sm:mb-6">
               {!isLoggedIn ? (
-                <div className="mb-4 sm:mb-5 flex justify-center relative z-10">
+                <div className="mb-3 sm:mb-4 flex justify-center relative z-10">
                   <button
                     type="button"
                     suppressHydrationWarning
                     onClick={() => setIsProfileDrawerOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary hover:bg-primary-light text-white font-black text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer border border-[#D4AF37]/60"
+                    className="inline-flex items-center justify-center gap-2.5 px-7 py-3 sm:px-9 sm:py-3.5 rounded-full bg-primary hover:bg-primary-light text-white font-black text-sm sm:text-base md:text-lg shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all cursor-pointer border-2 border-[#D4AF37]/70"
                   >
-                    <LogIn className="w-4 h-4 text-[#D4AF37]" />
-                    <span>{language === 'TA' ? 'உள்நுழைக / புதிய பதிவு' : 'Log In / Sign Up'}</span>
+                    <LogIn className="w-5 h-5 sm:w-6 sm:h-6 text-[#D4AF37] shrink-0" />
+                    <span className="leading-none">{language === 'TA' ? 'உள்நுழைக / புதிய பதிவு' : 'Log In / Sign Up'}</span>
                   </button>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-2 border border-primary/20">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{language === 'TA' ? 'நேரடி வரன் பொருத்தம்' : 'Direct Matching Candidates'}</span>
+                <div className="mb-3 w-full flex flex-col items-center justify-center text-center gap-2.5 relative z-10">
+                  <Link
+                    href="/register?new=true"
+                    className="inline-flex items-center justify-center gap-2.5 px-7 py-3 sm:px-9 sm:py-3.5 rounded-full bg-primary hover:bg-primary-light text-white font-black text-sm sm:text-base md:text-lg shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all cursor-pointer border-2 border-[#D4AF37]/70"
+                  >
+                    <PlusCircle className="w-5 h-5 sm:w-6 sm:h-6 text-[#D4AF37] shrink-0" />
+                    <span className="leading-none">{language === 'TA' ? 'புதிய வரன் பதிவு செய்க' : 'Register New Profile'}</span>
+                  </Link>
+                  <div className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold border border-primary/20">
+                    <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span>{language === 'TA' ? 'நேரடி வரன் பொருத்தம்' : 'Direct Matching Candidates'}</span>
+                  </div>
                 </div>
               )}
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-primary font-serif">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-primary font-serif leading-tight">
                 {!isLoggedIn
                   ? (language === 'TA' ? '🌸 மாதிரி வரன்' : '🌸 Sample Profiles')
                   : (language === 'TA' ? '🌸 பொருத்தமான வரன்கள்' : '🌸 Matching Profiles')}
               </h2>
-              <p className="text-xs sm:text-sm text-gray-600 mt-2">
+              <p className="text-xs sm:text-sm text-gray-600 mt-1.5 max-w-xl mx-auto">
                 {!isLoggedIn ? (
                   language === 'TA'
                     ? 'உள்நுழைவதற்கு முன் மாதிரி வரன்கள் மட்டுமே காட்டப்படும். சரிபார்க்கப்பட்ட உண்மையான வரன்களைக் காண பதிவாளர் விவரத்தில் உள்நுழையவும்.'
@@ -2128,9 +2181,7 @@ export default function LandingPage() {
                     const updated = { ...prev };
                     if (updated[toastNotification.undoKey!]) {
                       delete updated[toastNotification.undoKey!].status;
-                      try {
-                        localStorage.setItem('namma_profile_decisions', JSON.stringify(updated));
-                      } catch { }
+                      savePathivalarDecisions(updated);
                     }
                     return updated;
                   });

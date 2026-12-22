@@ -103,12 +103,14 @@ export function Step3Expectations({
   language = 'TA',
   initialData,
   gender = 'MALE',
+  onDraftChange,
 }: {
   onNext: (data: Step3FormValues) => void;
   onPrev: () => void;
   language?: 'TA' | 'EN';
   initialData?: any;
   gender?: string;
+  onDraftChange?: (data: any) => void;
 }) {
   const t = formTranslations[language];
 
@@ -164,6 +166,7 @@ export function Step3Expectations({
     handleSubmit,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<Step3FormValues>({
     resolver: zodResolver(step3Schema) as any,
@@ -202,6 +205,17 @@ export function Step3Expectations({
       seerVehicle: initialData?.seerVehicle || initialData?.jathagamData?.seerVehicle || '',
     },
   });
+
+  useEffect(() => {
+    if (!onDraftChange) return;
+    const subscription = watch((values) => {
+      onDraftChange(values);
+    });
+    return () => {
+      subscription.unsubscribe();
+      onDraftChange(getValues());
+    };
+  }, [watch, getValues, onDraftChange]);
 
   const watchCareerType = watch('careerTypePreference');
   const watchPreferredSectors = watch('preferredSectors');

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { getProfilesByMobile } from '@/backend/actions/registration';
+import { getProfilesByMobile, deleteProfile } from '@/backend/actions/registration';
 import { verifyAdminRequest } from '@/backend/auth/adminAuth';
 import { getUserOverrideAsync, saveUserOverrideAsync } from '@/backend/data/userAccountsStore';
 
@@ -253,20 +253,74 @@ export async function POST(req: NextRequest) {
         }, { status: 400 });
       }
 
-      // Check if mobile or username already exists
-      const { data: existingUser } = await supabase
-        .from('User')
-        .select('id, mobile_no, userid')
-        .or(`mobile_no.eq.${cleanMobile},userid.eq.${cleanUsername}`)
-        .maybeSingle();
+      // Check separately if mobile or username already exists (avoid .or().maybeSingle() error if two different rows match)
+      const [{ data: existingByMobile }, { data: existingByUsername }] = await Promise.all([
+        supabase
+          .from('User')
+          .select('id, mobile_no, userid')
+          .or(`mobile_no.eq.${cleanMobile},mobile_no.ilike.%${cleanMobile}%`)
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('User')
+          .select('id, mobile_no, userid')
+          .ilike('userid', cleanUsername)
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
-      if (existingUser) {
-        if (existingUser.mobile_no === cleanMobile) {
+      const existingOvByMob = await getUserOverrideAsync(cleanMobile, null);
+      const existingProfiles = await getProfilesByMobile(cleanMobile);
+
+      const isUsernameConflict = async (uRow: any) => {
+        if (!uRow) return false;
+        const rowMob = String(uRow.mobile_no || '').replace(/\D/g, '').slice(-10);
+        if (rowMob && rowMob === cleanMobile) return false;
+        const ov = await getUserOverrideAsync(rowMob || null, uRow.userid);
+        if (ov?.deleted) return false;
+        return true;
+      };
+
+      if (existingByMobile) {
+        const existingOv = await getUserOverrideAsync(cleanMobile, existingByMobile.userid);
+        if (existingOv?.deleted) {
+          if (await isUsernameConflict(existingByUsername)) {
+            return NextResponse.json({
+              success: false,
+              error: 'இந்த பயனர் பெயர் ஏற்கனவே பயன்படுத்தப்பட்டுள்ளது. தயவுசெய்து வேறு பயனர் பெயரைத் தேர்ந்தெடுக்கவும்.',
+            }, { status: 409 });
+          }
+          await saveUserOverrideAsync({
+            mobile: cleanMobile,
+            username: cleanUsername,
+            password: cleanPassword,
+            deleted: false,
+          });
           return NextResponse.json({
-            success: false,
-            error: 'இந்த மொபைல் எண்ணில் ஏற்கனவே பதிவாளர் விவர கணக்கு உள்ளது. தயவுசெய்து உள்நுழையவும்.',
-          }, { status: 409 });
+            success: true,
+            user: {
+              id: existingByMobile.id,
+              mobile: cleanMobile,
+              username: cleanUsername,
+            },
+            profiles: [],
+            message: 'பதிவாளர் விவர கணக்கு வெற்றிகரமாக உருவாக்கப்பட்டது',
+          });
         }
+        return NextResponse.json({
+          success: false,
+          error: 'இந்த மொபைல் எண்ணில் ஏற்கனவே பதிவாளர் விவர கணக்கு உள்ளது. 1 மொபைல் எண்ணிற்கு 1 கணக்கு மட்டுமே அனுமதிக்கப்படும். தயவுசெய்து உள்நுழையவும்.',
+        }, { status: 409 });
+      }
+
+      if ((existingOvByMob && !existingOvByMob.deleted) || existingProfiles.length > 0) {
+        return NextResponse.json({
+          success: false,
+          error: 'இந்த மொபைல் எண்ணில் ஏற்கனவே ஒரு வரன் / பதிவாளர் விவரம் உள்ளது. 1 மொபைல் எண்ணிற்கு 1 கணக்கு மட்டுமே அனுமதிக்கப்படும். தயவுசெய்து உள்நுழையவும்.',
+        }, { status: 409 });
+      }
+
+      if (await isUsernameConflict(existingByUsername)) {
         return NextResponse.json({
           success: false,
           error: 'இந்த பயனர் பெயர் ஏற்கனவே பயன்படுத்தப்பட்டுள்ளது. தயவுசெய்து வேறு பயனர் பெயரைத் தேர்ந்தெடுக்கவும்.',
@@ -358,6 +412,12 @@ export async function POST(req: NextRequest) {
     if (user) {
       const effectiveMobile = user.mobile_no || cleanDigits;
       const override = await getUserOverrideAsync(effectiveMobile, user.userid);
+      if (override?.deleted) {
+        return NextResponse.json({
+          success: false,
+          error: 'இந்தப் பதிவாளர் விவரக் கணக்கு நீக்கப்பட்டுவிட்டது. புதிய கணக்கு பதிவு செய்யவும்.',
+        }, { status: 404 });
+      }
       const activePassword = override?.password || user.password;
 
       // If user has a set password, verify it
@@ -437,6 +497,60 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: err.message || 'அகப் பிழை ஏற்பட்டது',
+    }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let rawMobile = searchParams.get('mobile') || '';
+
+    if (!rawMobile) {
+      try {
+        const body = await req.json();
+        rawMobile = body?.mobile || '';
+      } catch { }
+    }
+
+    const cleanMobile = String(rawMobile).replace(/\D/g, '').slice(-10);
+    if (cleanMobile.length < 10) {
+      return NextResponse.json({
+        success: false,
+        error: 'சரியான 10-இலக்க மொபைல் எண் தேவை (Valid 10-digit mobile number is required)',
+      }, { status: 400 });
+    }
+
+    // 1. Delete all candidate profiles created under this Pathivalar Vivaram mobile
+    const profiles = await getProfilesByMobile(cleanMobile);
+    for (const p of profiles) {
+      const pid = p.id || p.displayId;
+      if (pid) {
+        await deleteProfile(String(pid));
+      }
+    }
+
+    // 2. Mark Pathivalar Vivaram account as deleted in Supabase system store
+    await saveUserOverrideAsync({
+      mobile: cleanMobile,
+      deleted: true,
+    });
+
+    // 3. Attempt to delete User row if RLS permits
+    await supabase
+      .from('User')
+      .delete()
+      .or(`mobile_no.eq.${cleanMobile},mobile_no.ilike.%${cleanMobile}%`);
+
+    return NextResponse.json({
+      success: true,
+      message: 'பதிவாளர் விவரக் கணக்கு மற்றும் அனைத்து வரன் பதிவுகளும் நிரந்தரமாக நீக்கப்பட்டன.',
+    });
+  } catch (err: any) {
+    console.error('DELETE /api/user/auth error:', err);
+    return NextResponse.json({
+      success: false,
+      error: err.message || 'கணக்கை நீக்குவதில் பிழை ஏற்பட்டது',
     }, { status: 500 });
   }
 }

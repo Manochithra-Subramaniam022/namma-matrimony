@@ -8,6 +8,7 @@ import { Plus, Trash2, Eye, EyeOff, CheckCircle2, ShieldCheck, Sparkles, AlertCi
 import { FileUpload } from '../FileUpload';
 import { HouseData } from '../JathagamChart';
 import { rasiOptions, nakshatraByRasi, allNakshatras } from '@/frontend/utils/astrology';
+import { activatePathivalarSession, clearActivePathivalarSession } from '@/frontend/utils/pathivalarSession';
 import { formTranslations } from '@/frontend/utils/formTranslations';
 import { RELIGION_OPTIONS, CASTE_OPTIONS, SUB_CASTE_OPTIONS, translateTerm, HEIGHT_OPTIONS } from '@/constants/demographics';
 import {
@@ -113,11 +114,13 @@ export function Step1PersonalInfo({
   language = 'TA',
   initialData,
   onGenderChange,
+  onDraftChange,
 }: {
   onNext: (data: Step1FormValues) => void;
   language?: 'TA' | 'EN';
   initialData?: any;
   onGenderChange?: (gender: string) => void;
+  onDraftChange?: (data: any) => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -212,6 +215,7 @@ export function Step1PersonalInfo({
     handleSubmit,
     watch,
     setValue,
+    getValues,
     control,
     formState: { errors },
     reset,
@@ -498,10 +502,11 @@ export function Step1PersonalInfo({
       }
 
       const user = data.user;
-      localStorage.setItem('namma_thanivivaram_active', 'true');
-      localStorage.setItem('namma_user_mobile', user.mobile);
-      localStorage.setItem('namma_thanivivaram_username', user.username);
-      localStorage.setItem('namma_user_name', user.username);
+      activatePathivalarSession({
+        mobile: user.mobile,
+        username: user.username,
+        profiles: Array.isArray(data.profiles) ? data.profiles : undefined,
+      });
 
       setIsLoggedIn(true);
       setThanivivaramUser({ mobile: user.mobile, username: user.username });
@@ -559,10 +564,11 @@ export function Step1PersonalInfo({
       }
 
       const user = data.user;
-      localStorage.setItem('namma_thanivivaram_active', 'true');
-      localStorage.setItem('namma_user_mobile', user.mobile);
-      localStorage.setItem('namma_thanivivaram_username', user.username);
-      localStorage.setItem('namma_user_name', user.username);
+      activatePathivalarSession({
+        mobile: user.mobile,
+        username: user.username,
+        profiles: [],
+      });
 
       setIsLoggedIn(true);
       setThanivivaramUser({ mobile: user.mobile, username: user.username });
@@ -580,7 +586,7 @@ export function Step1PersonalInfo({
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('namma_thanivivaram_active');
+    clearActivePathivalarSession();
     setIsLoggedIn(false);
     setThanivivaramUser(null);
     setValue('whatsappNumber', '');
@@ -588,6 +594,17 @@ export function Step1PersonalInfo({
     setAuthSuccessMsg('');
     setAuthError('');
   };
+
+  useEffect(() => {
+    if (!onDraftChange) return;
+    const subscription = watch((values) => {
+      onDraftChange({ ...values, rasiHouses, amsamHouses });
+    });
+    return () => {
+      subscription.unsubscribe();
+      onDraftChange({ ...getValues(), rasiHouses, amsamHouses });
+    };
+  }, [watch, getValues, onDraftChange, rasiHouses, amsamHouses]);
 
   const onFormSubmit = (data: Step1FormValues) => {
     if (!isLoggedIn) {

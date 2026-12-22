@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { getDeletedProfilesSetAsync } from '@/backend/utils/deletedProfilesStore';
 import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
+import { getProfileEditOverridesMapAsync, applyEditOverrideToRawProfile } from '@/backend/utils/profileEditStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,13 +30,13 @@ export async function GET(req: NextRequest) {
     const viewerCaste = searchParams.get('viewerCaste')?.trim() || '';
     const viewerCasteMode = (searchParams.get('viewerCasteMode') || 'ALL_CASTE').toUpperCase();
     const userMobileParam = (searchParams.get('userMobile') || '').replace(/\D/g, '').slice(-10);
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 50;
+    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 200;
 
-    // Start with active profiles
-    let query = supabase.from('Profile').select('*');
-
-    // Exclude rejected profiles
-    query = query.neq('status', 'REJECTED');
+    // Start with active profiles (exclude __SYSTEM_ internal records in SQL so they don't consume limit)
+    let query = supabase
+      .from('Profile')
+      .select('*')
+      .not('displayId', 'like', '__SYSTEM_%');
 
     // Determine target gender
     let targetGender: string | null = null;
@@ -50,11 +51,12 @@ export async function GET(req: NextRequest) {
       query = query.eq('gender', targetGender);
     }
 
-    // Fetch profiles ordered by latest first (filtering deleted & status overrides)
-    const [{ data: rawProfiles, error }, deletedSet, statusMap] = await Promise.all([
-      query.order('id', { ascending: false }).limit(Math.max(limit * 5, 250)),
+    // Fetch profiles ordered by latest first (filtering deleted, edit & status overrides)
+    const [{ data: rawProfiles, error }, deletedSet, statusMap, editMap] = await Promise.all([
+      query.order('id', { ascending: false }).limit(Math.max(limit * 5, 1000)),
       getDeletedProfilesSetAsync(),
       getProfileStatusOverridesMapAsync(),
+      getProfileEditOverridesMapAsync(),
     ]);
 
     if (error) {
@@ -71,7 +73,7 @@ export async function GET(req: NextRequest) {
         if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
         return true;
       })
-      .map((p: any) => applyStatusOverrideFromMap(p, statusMap))
+      .map((p: any) => applyEditOverrideToRawProfile(applyStatusOverrideFromMap(p, statusMap), editMap))
       .filter((p: any) => p.status === 'APPROVED');
 
     // Enrich each profile with Family, Expectations, Sibling, and Education data
@@ -103,13 +105,6 @@ export async function GET(req: NextRequest) {
         if (p.userId) {
           const { data: f } = await supabase.from('Family').select('*').eq('userId', p.userId).maybeSingle();
           family = f;
-        }
-        if (!family && p.profileCreatedBy) {
-          const { data: u } = await supabase.from('User').select('id').eq('mobile_no', p.profileCreatedBy).maybeSingle();
-          if (u?.id) {
-            const { data: f } = await supabase.from('Family').select('*').eq('userId', u.id).maybeSingle();
-            family = f;
-          }
         }
 
         const { data: expectations } = p.userId

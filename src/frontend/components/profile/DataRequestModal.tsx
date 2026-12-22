@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Phone,
@@ -14,6 +15,7 @@ import {
   User
 } from 'lucide-react';
 import { BRANDING } from '@/constants/branding';
+import { getScopedKey } from '@/frontend/utils/pathivalarSession';
 
 interface DataRequestModalProps {
   isOpen: boolean;
@@ -65,13 +67,21 @@ export default function DataRequestModal({
         }
         if (storedMob) setRequesterMobile(storedMob.replace(/[^0-9]/g, '').slice(-10));
 
-        const listStr = localStorage.getItem('namma_registrations');
-        if (listStr) {
-          const list = JSON.parse(listStr);
-          if (Array.isArray(list) && list.length > 0) {
-            const first = list[0];
-            if (first.name || first.fullName) {
-              storedName = first.name || first.fullName;
+        if (!storedName) {
+          const directUsername = localStorage.getItem('namma_thanivivaram_username');
+          if (directUsername && !directUsername.toLowerCase().startsWith('nm-') && !directUsername.startsWith('ACC-')) {
+            storedName = directUsername;
+          }
+        }
+        if (!storedName) {
+          const listStr = localStorage.getItem('namma_registrations');
+          if (listStr) {
+            const list = JSON.parse(listStr);
+            if (Array.isArray(list) && list.length > 0) {
+              const first = list[0];
+              if (first.name || first.fullName) {
+                storedName = first.name || first.fullName;
+              }
             }
           }
         }
@@ -80,7 +90,7 @@ export default function DataRequestModal({
     }
   }, [isOpen, initialType]);
 
-  if (!isOpen || !targetProfile) return null;
+  if (!isOpen || !targetProfile || typeof document === 'undefined') return null;
 
   const targetName = targetProfile.name || 'மணமகன் / மணமகள்';
   const targetId = targetProfile.displayId || targetProfile.id || 'NM-0001';
@@ -139,6 +149,7 @@ export default function DataRequestModal({
           const saved = JSON.parse(savedStr);
           const updated = [data.request, ...saved.filter((r: any) => r.id !== data.request.id)];
           localStorage.setItem('namma_sent_requests', JSON.stringify(updated));
+          localStorage.setItem(getScopedKey(cleanMob, 'sent_requests'), JSON.stringify(updated));
           // Store user mobile if not saved
           if (!localStorage.getItem('namma_user_mobile')) {
             localStorage.setItem('namma_user_mobile', cleanMob);
@@ -170,9 +181,9 @@ export default function DataRequestModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
@@ -375,6 +386,7 @@ export default function DataRequestModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

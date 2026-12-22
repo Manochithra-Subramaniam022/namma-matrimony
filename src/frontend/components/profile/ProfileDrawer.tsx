@@ -5,6 +5,7 @@ import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileVi
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import BrandLogo from '@/frontend/components/BrandLogo';
 import { BRANDING } from '@/constants/branding';
+import { activatePathivalarSession, clearActivePathivalarSession } from '@/frontend/utils/pathivalarSession';
 import {
   X,
   User,
@@ -85,6 +86,43 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const [candidateToDelete, setCandidateToDelete] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteSuccessMsg, setDeleteSuccessMsg] = useState('');
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = async () => {
+    const mob =
+      userMobile ||
+      thanivivaramUser?.mobile ||
+      (typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '');
+    if (!mob) return;
+    setIsDeletingAccount(true);
+    try {
+      const res = await fetch(`/api/user/auth?mobile=${encodeURIComponent(mob)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || 'Failed to delete account');
+      }
+      if (typeof window !== 'undefined') {
+        clearActivePathivalarSession({ deletePermanentScopedData: true, mobile: userMobile });
+      }
+      setShowDeleteAccountModal(false);
+      setIsLoggedIn(false);
+      setUserMobile('');
+      setThanivivaramUser(null);
+      setRegistrations([]);
+      onClose();
+    } catch (err: any) {
+      alert(
+        language === 'TA'
+          ? `கணக்கை நீக்குவதில் பிழை: ${err?.message || 'மீண்டும் முயற்சிக்கவும்'}`
+          : `Failed to delete account: ${err?.message || 'Please try again'}`
+      );
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
 
   // Custom Username edit state
   const [isEditingUsername, setIsEditingUsername] = useState(false);
@@ -277,11 +315,12 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
       const data = await res.json();
       if (data.success && data.user) {
-        localStorage.setItem('namma_thanivivaram_active', 'true');
-        localStorage.setItem('namma_user_mobile', data.user.mobile);
-        localStorage.setItem('namma_thanivivaram_username', data.user.username);
+        activatePathivalarSession({
+          mobile: data.user.mobile,
+          username: data.user.username,
+          profiles: Array.isArray(data.profiles) ? data.profiles : [],
+        });
         if (Array.isArray(data.profiles)) {
-          localStorage.setItem('namma_registrations', JSON.stringify(data.profiles));
           setRegistrations(data.profiles);
         } else {
           setRegistrations([]);
@@ -294,7 +333,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         setAuthIdentifier('');
         setAuthPassword('');
         checkUnreadRequests(data.user.mobile);
-        try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
       } else {
         setAuthError(data.error || (language === 'TA' ? 'உள்நுழைவதில் பிழை ஏற்பட்டது' : 'Login failed'));
       }
@@ -363,10 +401,11 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
 
       const data = await res.json();
       if (data.success && data.user) {
-        localStorage.setItem('namma_thanivivaram_active', 'true');
-        localStorage.setItem('namma_user_mobile', data.user.mobile);
-        localStorage.setItem('namma_thanivivaram_username', data.user.username);
-        localStorage.setItem('namma_registrations', '[]');
+        activatePathivalarSession({
+          mobile: data.user.mobile,
+          username: data.user.username,
+          profiles: [],
+        });
 
         setIsLoggedIn(true);
         setUserMobile(data.user.mobile);
@@ -377,7 +416,6 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         setSignupUsername('');
         setSignupPassword('');
         setSignupConfirmPassword('');
-        try { window.dispatchEvent(new Event('namma_auth_changed')); } catch { }
       } else {
         setAuthError(data.error || (language === 'TA' ? 'பதிவு செய்வதில் பிழை ஏற்பட்டது' : 'Signup failed'));
       }
@@ -391,10 +429,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   // Auth: Log Out
   const handleLogout = () => {
     if (confirm(language === 'TA' ? 'பதிவாளர் விவர கணக்கிலிருந்து வெளியேற விரும்புகிறீர்களா?' : 'Do you want to log out of your Pathivalar Vivaram account?')) {
-      localStorage.removeItem('namma_thanivivaram_active');
-      localStorage.removeItem('namma_thanivivaram_username');
-      localStorage.removeItem('namma_user_mobile');
-      localStorage.removeItem('namma_registrations');
+      clearActivePathivalarSession();
       setIsLoggedIn(false);
       setUserMobile('');
       setThanivivaramUser(null);
@@ -1010,6 +1045,16 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                     <LogOut className="w-3 h-3" />
                     <span>{language === 'TA' ? 'வெளியேறு' : 'Logout'}</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteAccountModal(true)}
+                    title={language === 'TA' ? 'பதிவாளர் விவரக் கணக்கை நீக்கு' : 'Delete Account'}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-rose-600 hover:bg-rose-700 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{language === 'TA' ? 'கணக்கை நீக்கு' : 'Delete Account'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -1475,6 +1520,55 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   {isDeleting
                     ? (language === 'TA' ? 'நீக்கப்படுகிறது...' : 'Deleting...')
                     : (language === 'TA' ? 'ஆம், நீக்குக' : 'Yes, Delete')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. MODAL: DELETE PATHIVALAR VIVARAM ACCOUNT WARNING */}
+      {showDeleteAccountModal && (
+        <div className="fixed inset-0 z-[150] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border-2 border-rose-300 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <h3 className="text-base font-black text-rose-700 font-serif">
+                {language === 'TA'
+                  ? '⚠️ எச்சரிக்கை: பதிவாளர் விவரக் கணக்கை நீக்க வேண்டுமா?'
+                  : '⚠️ Warning: Delete Pathivalar Vivaram Account?'}
+              </h3>
+              <p className="text-xs text-gray-700 leading-relaxed">
+                {language === 'TA'
+                  ? `நீங்கள் உங்கள் பதிவாளர் விவரக் கணக்கை (${thanivivaramUser?.username || userMobile}) நிரந்தரமாக நீக்க விரும்புகிறீர்களா? இதில் உள்ள அனைத்து வரன் பதிவுகளும் (${registrations.length}) நிரந்தரமாக நீக்கப்படும். இதை மீட்டெடுக்க முடியாது.`
+                  : `Are you sure you want to permanently delete your Pathivalar Vivaram account (${thanivivaramUser?.username || userMobile}) and all ${registrations.length} candidate profile(s)? This cannot be undone.`}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                className="flex-1 py-2 px-3 rounded-full border border-gray-300 text-gray-700 font-bold text-xs hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                {language === 'TA' ? 'ரத்து செய்க' : 'Cancel'}
+              </button>
+
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={handleDeleteAccount}
+                className="flex-1 py-2 px-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {isDeletingAccount
+                    ? (language === 'TA' ? 'நீக்கப்படுகிறது...' : 'Deleting...')
+                    : (language === 'TA' ? 'ஆம், நிரந்தரமாக நீக்கு' : 'Yes, Delete')}
                 </span>
               </button>
             </div>
