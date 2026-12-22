@@ -519,65 +519,6 @@ export default function AkshayamProfileView({
   const workMode = profile?.workMode || jData?.workMode || null;
   const businessDetails = profile?.businessDetails || jData?.businessDetails || null;
 
-  // Dynamic Lagnam calculation (extract from chart planets/rasiHouses, DOB+TOB, or jData)
-  const calculateLagnam = (): string | null => {
-    if (profile?.lagnam && profile.lagnam !== 'மேஷம்') return profile.lagnam;
-    if (profile?.lagna) return profile.lagna;
-    if (jData?.lagnam && jData.lagnam !== 'மேஷம்') return jData.lagnam;
-    if (jData?.lagna) return jData.lagna;
-
-    const RASI_NAMES = [
-      'மேஷம் (Mesham)', 'ரிஷபம் (Rishabam)', 'மிதுனம் (Mithunam)', 'கடகம் (Kadagam)',
-      'சிம்மம் (Simmam)', 'கன்னி (Kanni)', 'துலாம் (Thulam)', 'விருச்சிகம் (Viruchigam)',
-      'தனுசு (Dhanusu)', 'மகரம் (Makaram)', 'கும்பம் (Kumbam)', 'மீனம் (Meenam)'
-    ];
-
-    const rasiHouses = profile?.rasiHouses || jData?.rasiHouses || profile?.horoscope?.rasiHouses;
-    if (Array.isArray(rasiHouses) && rasiHouses.length === 12) {
-      for (let i = 0; i < 12; i++) {
-        const hc = String(rasiHouses[i] || '').toLowerCase();
-        if (hc.includes('ல') || hc.includes('லக்') || hc.includes('lag') || hc.includes('asc')) {
-          return RASI_NAMES[i];
-        }
-      }
-    }
-
-    const planets = profile?.planets || jData?.planets || profile?.horoscope?.planets;
-    if (Array.isArray(planets)) {
-      const lagnaPlanet = planets.find((item: any) => {
-        const name = String(item?.name || item?.planet || '').toLowerCase();
-        return name.includes('lag') || name.includes('ல') || name.includes('asc');
-      });
-      if (lagnaPlanet && typeof lagnaPlanet.house === 'number' && lagnaPlanet.house >= 1 && lagnaPlanet.house <= 12) {
-        return RASI_NAMES[lagnaPlanet.house - 1];
-      }
-    }
-
-    if (profile?.dob && (profile?.birthTime || profile?.tob)) {
-      try {
-        const d = new Date(profile.dob);
-        const timeStr = String(profile.birthTime || profile.tob || '');
-        const [hStr, mStr] = timeStr.split(':');
-        const h = parseInt(hStr, 10);
-        const m = parseInt(mStr || '0', 10);
-        if (!isNaN(d.getTime()) && !isNaN(h)) {
-          const dayOfYear = Math.floor((d.getTime() - new Date(d.getFullYear(), 0, 0).getTime()) / 86400000);
-          const sunDeg = ((dayOfYear - 80) * 360 / 365.25 + 360) % 360;
-          const sunSign = Math.floor(sunDeg / 30);
-          const timeFromSunrise = (h + m / 60 - 6 + 24) % 24;
-          const lagnaIndex = Math.floor((sunSign + timeFromSunrise / 2)) % 12;
-          if (lagnaIndex >= 0 && lagnaIndex < 12) {
-            return RASI_NAMES[lagnaIndex];
-          }
-        }
-      } catch { }
-    }
-
-    return null;
-  };
-  const calculatedLagnam = calculateLagnam();
-  const paadhamDisplay = profile?.paadham ? `${profile.paadham}-ஆம் பாதம்` : null;
-
   const formatBusinessTypeLabel = (type?: string) => {
     if (!type) return '';
     const map: Record<string, string> = {
@@ -876,9 +817,8 @@ export default function AkshayamProfileView({
             { label: 'பிறந்த ஊர்', value: profile?.lob || profile?.birthPlace || jData?.birthPlace || '-' },
             { label: 'வசிக்கும் ஊர்', value: profile?.city || '-' },
             { label: 'உயரம்', value: heightDisplay || '-' },
-            { label: 'ஜென்ம நட்சத்திரம்', value: [profile?.nakshatram || profile?.nakshatra || '-', paadhamDisplay].filter(Boolean).join(' ') },
+            { label: 'ஜென்ம நட்சத்திரம்', value: profile?.nakshatram || profile?.nakshatra || '-' },
             { label: 'ஜென்ம ராசி', value: profile?.rasi || '-' },
-            { label: 'ஜென்ம லக்னம்', value: calculatedLagnam || '-' },
             { label: 'தோஷம்', value: doshamPrint },
             { label: 'மாத வருமானம்', value: incomeText ? (String(incomeText).startsWith('₹') ? incomeText : `₹${incomeText}`) : '-' },
           ];
@@ -935,14 +875,8 @@ export default function AkshayamProfileView({
           </div>
         )}
 
-        {/* Dasa Balance & Traditional Footer */}
+        {/* Traditional Footer */}
         <div className="mt-2 pt-1.5 border-t border-gray-400 text-[10px] space-y-0.5">
-          {(profile?.dasaPlanet || profile?.dasaYears) && (
-            <div>
-              <span className="font-semibold">ஜனன கால தசை இருப்பு :</span>{' '}
-              {profile.dasaPlanet || 'கேது'} திசை {profile.dasaYears || 0} வருடம் {profile.dasaMonths || 0} மாதம் {profile.dasaDays || 0} நாள்
-            </div>
-          )}
           <div className="text-center font-bold pt-1">சுபம்</div>
           <div className="text-center text-[10px] text-gray-700 border-t border-gray-400 pt-1">
             நம்ம மேட்ரிமோனி (Namma Matrimony) • {BRANDING.taglineTamil}
@@ -1019,24 +953,26 @@ export default function AkshayamProfileView({
             {!isOwnProfile && (
               <button
                 type="button"
+                disabled={dataRequestStatus === 'PENDING' || dataRequestStatus === 'ACCEPTED'}
                 onClick={() => {
+                  if (dataRequestStatus === 'PENDING' || dataRequestStatus === 'ACCEPTED') return;
                   setRequestModalType('BOTH');
                   setIsDataRequestModalOpen(true);
                 }}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${dataRequestStatus === 'ACCEPTED'
-                  ? 'bg-emerald-600 text-white'
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-xs ${dataRequestStatus === 'ACCEPTED'
+                  ? 'bg-emerald-600 text-white cursor-not-allowed opacity-95'
                   : dataRequestStatus === 'PENDING'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-primary hover:bg-primary-light text-white'
+                    ? 'bg-amber-600 text-white cursor-not-allowed opacity-95'
+                    : 'bg-primary hover:bg-primary-light text-white cursor-pointer'
                   }`}
-                title="Request Contact & Photo"
+                title={dataRequestStatus === 'PENDING' ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent') : 'Request Contact & Photo'}
               >
                 <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>
                   {dataRequestStatus === 'ACCEPTED'
                     ? (language === 'TA' ? 'அனுமதிக்கப்பட்டது' : 'Access Granted')
                     : dataRequestStatus === 'PENDING'
-                      ? (language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested')
+                      ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent')
                       : (language === 'TA' ? 'அனுமதி கோரவும்' : 'Request Access')}
                 </span>
               </button>
@@ -1146,9 +1082,9 @@ export default function AkshayamProfileView({
                     <span>{language === 'TA' ? 'புகைப்படம் திறக்கப்பட்டது' : 'Photo Unlocked'}</span>
                   </span>
                 ) : photoRequestStatus === 'PENDING' ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-full shadow-2xs">
-                    <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-                    <span>{language === 'TA' ? 'கோரப்பட்டுள்ளது' : 'Requested'}</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-full shadow-2xs cursor-not-allowed">
+                    <Lock className="w-3 h-3 text-amber-600" />
+                    <span>{language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent'}</span>
                   </span>
                 ) : (
                   <button
@@ -1368,7 +1304,7 @@ export default function AkshayamProfileView({
             <div className="p-4 sm:p-6 space-y-6">
 
               {/* Planetary & Star Specs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 bg-[#FFFDF9] rounded-xl border border-primary/15 text-center">
                   <span className="text-[10px] text-gray-400 font-bold uppercase block mb-0.5">ராசி (Rasi)</span>
                   <span className="text-base font-black text-primary font-serif">{profile?.rasi || 'Not specified'}</span>
@@ -1376,14 +1312,6 @@ export default function AkshayamProfileView({
                 <div className="p-3 bg-[#FFFDF9] rounded-xl border border-primary/15 text-center">
                   <span className="text-[10px] text-gray-400 font-bold uppercase block mb-0.5">நட்சத்திரம் (Nakshatram)</span>
                   <span className="text-base font-black text-primary font-serif">{profile?.nakshatram || profile?.nakshatra || 'Not specified'}</span>
-                </div>
-                <div className="p-3 bg-[#FFFDF9] rounded-xl border border-primary/15 text-center">
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block mb-0.5">பாதம் & லக்னம்</span>
-                  <span className="text-sm font-bold text-gray-800">
-                    {calculatedLagnam && paadhamDisplay
-                      ? `${paadhamDisplay} • ${calculatedLagnam}`
-                      : calculatedLagnam || paadhamDisplay || (language === 'TA' ? 'விவரம் இல்லை' : 'Not specified')}
-                  </span>
                 </div>
                 <div className="p-3 bg-[#FFFDF9] rounded-xl border border-primary/15 text-center">
                   <span className="text-[10px] text-gray-400 font-bold uppercase block mb-0.5">தோஷங்கள் (Doshams)</span>
@@ -1405,20 +1333,6 @@ export default function AkshayamProfileView({
                   </span>
                 </div>
               </div>
-
-              {/* Dasa Bhukti Balance Banner */}
-              {(profile?.dasaPlanet || profile?.dasaYears) && (
-                <div className="bg-[#FFFDF9] border border-[#D4AF37]/50 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-primary">திசை இருப்பு (Dasa Balance):</span>
-                    <span className="font-black text-gray-900">
-                      {profile.dasaPlanet || 'கேது'} திசை: {profile.dasaYears || 0} ஆண்டுகள், {profile.dasaMonths || 0} மாதங்கள், {profile.dasaDays || 0} நாட்கள்
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-gray-500 font-medium">துல்லியமான ஜாதகம்</span>
-                </div>
-              )}
-
 
               {/* Jathagam Copy Document Attachment */}
               {horoscopeDocUrl && (
@@ -2076,19 +1990,21 @@ export default function AkshayamProfileView({
 
                     <button
                       type="button"
+                      disabled={phoneRequestStatus === 'PENDING'}
                       onClick={() => {
+                        if (phoneRequestStatus === 'PENDING') return;
                         setRequestModalType('PHONE');
                         setIsDataRequestModalOpen(true);
                       }}
-                      className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${phoneRequestStatus === 'PENDING'
-                        ? 'bg-amber-600 text-white cursor-default'
-                        : 'bg-primary hover:bg-primary-light text-white'
+                      className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-xs ${phoneRequestStatus === 'PENDING'
+                        ? 'bg-amber-600 text-white cursor-not-allowed opacity-95'
+                        : 'bg-primary hover:bg-primary-light text-white cursor-pointer'
                         }`}
                     >
-                      <Phone className="w-3.5 h-3.5" />
+                      {phoneRequestStatus === 'PENDING' ? <Lock className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
                       <span>
                         {phoneRequestStatus === 'PENDING'
-                          ? (language === 'TA' ? 'அனுமதி கோரப்பட்டுள்ளது (Pending)' : 'Requested (Pending)')
+                          ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent')
                           : (language === 'TA' ? 'தொடர்பு எண் கோரவும்' : 'Request Phone Number')}
                       </span>
                     </button>

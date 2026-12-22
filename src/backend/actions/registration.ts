@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { markProfileDeletedAsync, getDeletedProfilesSetAsync, isProfileMarkedDeleted } from '@/backend/utils/deletedProfilesStore';
 import { getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap, setProfileStatusOverrideAsync } from '@/backend/utils/profileStatusStore';
+import { saveProfileEditOverrideAsync, getProfileEditOverridesMapAsync, applyEditOverrideToRawProfile } from '@/backend/utils/profileEditStore';
 
 export async function getNextRegistrationId(): Promise<string> {
   try {
@@ -53,20 +54,22 @@ export async function getProfilesByMobile(mobile: string) {
     const { data: user } = await supabase
       .from('User')
       .select('id, email, mobile_no, whatsappProfileDeliveryNumber')
-      .eq('mobile_no', cleanMobile)
+      .or(`mobile_no.eq.${cleanMobile},mobile_no.ilike.%${cleanMobile}%`)
+      .limit(1)
       .maybeSingle();
 
     let query = supabase.from('Profile').select('*');
     if (user?.id) {
-      query = query.or(`userId.eq.${user.id},profileCreatedBy.eq.${cleanMobile}`);
+      query = query.or(`userId.eq.${user.id},profileCreatedBy.eq.${cleanMobile},profileCreatedBy.ilike.%${cleanMobile}%`);
     } else {
-      query = query.eq('profileCreatedBy', cleanMobile);
+      query = query.or(`profileCreatedBy.eq.${cleanMobile},profileCreatedBy.ilike.%${cleanMobile}%`);
     }
 
-    const [{ data: profiles, error }, deletedSet, statusMap] = await Promise.all([
+    const [{ data: profiles, error }, deletedSet, statusMap, editMap] = await Promise.all([
       query.order('displayId', { ascending: false }),
       getDeletedProfilesSetAsync(),
       getProfileStatusOverridesMapAsync(),
+      getProfileEditOverridesMapAsync(),
     ]);
     if (error) {
       console.error('getProfilesByMobile query error:', error);
@@ -82,7 +85,7 @@ export async function getProfilesByMobile(mobile: string) {
         if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
         return true;
       })
-      .map((p) => applyStatusOverrideFromMap(p, statusMap));
+      .map((p) => applyEditOverrideToRawProfile(applyStatusOverrideFromMap(p, statusMap), editMap));
 
     // Attach family and expectations for each profile
     const fullProfiles = await Promise.all(
@@ -91,13 +94,6 @@ export async function getProfilesByMobile(mobile: string) {
         if (p.userId) {
           const { data: f } = await supabase.from('Family').select('*').eq('userId', p.userId).maybeSingle();
           family = f;
-        }
-        if (!family && p.profileCreatedBy) {
-          const { data: u } = await supabase.from('User').select('id').eq('mobile_no', p.profileCreatedBy).maybeSingle();
-          if (u?.id) {
-            const { data: f } = await supabase.from('Family').select('*').eq('userId', u.id).maybeSingle();
-            family = f;
-          }
         }
 
         const { data: expectations } = p.userId
@@ -118,7 +114,7 @@ export async function getProfilesByMobile(mobile: string) {
         const jsonSiblings = Array.isArray(p.jathagamData?.siblingsList) && p.jathagamData.siblingsList.length > 0
           ? p.jathagamData.siblingsList
           : (family?.siteLand ? (() => { try { const parsed = JSON.parse(family.siteLand); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })() : []);
-        const siblingsList = dbSiblings.length > 0 ? dbSiblings : jsonSiblings;
+        const siblingsList = Array.isArray(p.jathagamData?.siblingsList) ? p.jathagamData.siblingsList : (jsonSiblings.length > 0 ? jsonSiblings : dbSiblings);
 
         const dbEdu = Array.isArray(educations) && educations.length > 0
           ? educations.map((e: any) => ({ level: e.level, degree: e.degreeName, institution: e.institution }))
@@ -126,18 +122,18 @@ export async function getProfilesByMobile(mobile: string) {
         const jsonEdu = Array.isArray(p.jathagamData?.educationList) && p.jathagamData.educationList.length > 0
           ? p.jathagamData.educationList
           : [];
-        const educationList = dbEdu.length > 0 ? dbEdu : (jsonEdu.length > 0 ? jsonEdu : (p.education ? [{ level: 'Degree', degree: p.education, institution: '' }] : []));
+        const educationList = jsonEdu.length > 0 ? jsonEdu : (dbEdu.length > 0 ? dbEdu : (p.education ? [{ level: 'Degree', degree: p.education, institution: '' }] : []));
 
-        const isFatherLate = String(family?.fatherLivingStatus || p.jathagamData?.fatherLivingStatus || p.fatherLivingStatus || family?.fatherStatus || p.jathagamData?.fatherStatus || p.fatherStatus).toUpperCase() === 'LATE';
-        const isMotherLate = String(family?.motherLivingStatus || p.jathagamData?.motherLivingStatus || p.motherLivingStatus || family?.motherStatus || p.jathagamData?.motherStatus || p.motherStatus).toUpperCase() === 'LATE';
+        const isFatherLate = String(p.jathagamData?.fatherLivingStatus || p.jathagamData?.fatherStatus || family?.fatherLivingStatus || p.fatherLivingStatus || family?.fatherStatus || p.fatherStatus).toUpperCase() === 'LATE';
+        const isMotherLate = String(p.jathagamData?.motherLivingStatus || p.jathagamData?.motherStatus || family?.motherLivingStatus || p.motherLivingStatus || family?.motherStatus || p.motherStatus).toUpperCase() === 'LATE';
 
-        const fatherName = family?.fatherName || p.jathagamData?.fatherName || p.fatherName || null;
-        const fatherOccupation = isFatherLate ? null : (family?.fatherStatus || p.jathagamData?.fatherOccupation || p.fatherOccupation || null);
-        const fatherMobile = family?.fatherMobile || p.jathagamData?.fatherMobile || p.fatherMobile || null;
+        const fatherName = p.jathagamData?.fatherName || family?.fatherName || p.fatherName || null;
+        const fatherOccupation = isFatherLate ? null : (p.jathagamData?.fatherOccupation || family?.fatherStatus || p.fatherOccupation || null);
+        const fatherMobile = p.jathagamData?.fatherMobile || family?.fatherMobile || p.fatherMobile || null;
 
-        const motherName = family?.motherName || p.jathagamData?.motherName || p.motherName || null;
-        const motherOccupation = isMotherLate ? null : (family?.motherStatus || p.jathagamData?.motherOccupation || p.motherOccupation || null);
-        const motherMobile = family?.motherMobile || p.jathagamData?.motherMobile || p.motherMobile || null;
+        const motherName = p.jathagamData?.motherName || family?.motherName || p.motherName || null;
+        const motherOccupation = isMotherLate ? null : (p.jathagamData?.motherOccupation || family?.motherStatus || p.motherOccupation || null);
+        const motherMobile = p.jathagamData?.motherMobile || family?.motherMobile || p.motherMobile || null;
 
         return {
           ...p,
@@ -153,25 +149,25 @@ export async function getProfilesByMobile(mobile: string) {
           motherOccupation,
           motherMobile,
 
-          workNature: family?.workNature || p.jathagamData?.workNature || p.workNature || null,
+          workNature: p.jathagamData?.workNature || family?.workNature || p.workNature || null,
           workSector: p.jathagamData?.workSector || null,
           businessType: p.jathagamData?.businessType || null,
           workMode: p.jathagamData?.workMode || null,
           businessDetails: p.jathagamData?.businessDetails || null,
-          designation: family?.designation || p.jathagamData?.designation || p.designation || null,
-          companyName: family?.organisation || p.jathagamData?.companyName || p.companyName || null,
-          monthlyIncome: p.monthlyIncome || p.jathagamData?.monthlyIncome || family?.salary || null,
+          designation: p.jathagamData?.designation || family?.designation || p.designation || null,
+          companyName: p.jathagamData?.companyName || family?.organisation || p.companyName || null,
+          monthlyIncome: p.jathagamData?.monthlyIncome || p.monthlyIncome || family?.salary || null,
           annualIncome: null,
-          workCity: family?.workingAddress || p.jathagamData?.workCity || p.workCity || null,
-          workMapLink: family?.googleLocation || p.jathagamData?.workMapLink || p.workMapLink || null,
+          workCity: p.jathagamData?.workCity || family?.workingAddress || p.workCity || null,
+          workMapLink: p.jathagamData?.workMapLink || family?.googleLocation || p.workMapLink || null,
 
-          houseType: family?.houseType || p.jathagamData?.houseType || p.houseType || null,
-          houseSqft: family?.houseSqFt || p.jathagamData?.houseSqft || p.houseSqft || null,
-          rentalIncome: family?.rentalIncome || p.jathagamData?.rentalIncomeMonthly || p.rentalIncome || null,
-          thottam: family?.thottam || p.jathagamData?.agriculturalLandAcres || p.thottam || null,
-          vacantLand: family?.vacantLand || p.jathagamData?.vacantLandSqft || p.vacantLand || null,
-          totalAssetValue: family?.totalAssetValue || p.jathagamData?.totalNetAssets || p.totalAssetValue || null,
-          propertyComments: family?.assetComments || p.jathagamData?.propertyComments || p.propertyComments || null,
+          houseType: p.jathagamData?.houseType || family?.houseType || p.houseType || null,
+          houseSqft: p.jathagamData?.houseSqft || family?.houseSqFt || p.houseSqft || null,
+          rentalIncome: p.jathagamData?.rentalIncomeMonthly || family?.rentalIncome || p.rentalIncome || null,
+          thottam: p.jathagamData?.agriculturalLandAcres || family?.thottam || p.thottam || null,
+          vacantLand: p.jathagamData?.vacantLandSqft || family?.vacantLand || p.vacantLand || null,
+          totalAssetValue: p.jathagamData?.totalNetAssets || family?.totalAssetValue || p.totalAssetValue || null,
+          propertyComments: p.jathagamData?.propertyComments || family?.assetComments || p.propertyComments || null,
           goldPavun: p.jathagamData?.goldPavun || p.goldPavun || null,
           seerCash: p.jathagamData?.seerCash || p.seerCash || null,
           seerVehicle: p.jathagamData?.seerVehicle || p.seerVehicle || null,
@@ -193,7 +189,7 @@ export async function getProfilesByMobile(mobile: string) {
             motherMobile,
             siblings: siblingsList,
           },
-          expectations: expectations || p.jathagamData?.expectations || {},
+          expectations: p.__editedExpectations || expectations || p.jathagamData?.expectations || {},
           userContact: {
             mobile: user?.mobile_no || cleanMobile,
             email: user?.email,
@@ -214,21 +210,19 @@ export async function getProfileById(displayIdOrId: string) {
     let query = supabase.from('Profile').select('*');
     query = query.or(`displayId.ilike.${displayIdOrId},id.eq.${displayIdOrId}`);
 
-    const { data: profile, error } = await query.maybeSingle();
-    if (error || !profile || isSoftDeletedProfile(profile)) return null;
+    const [{ data: rawProfile, error }, editMap, statusMap] = await Promise.all([
+      query.maybeSingle(),
+      getProfileEditOverridesMapAsync(),
+      getProfileStatusOverridesMapAsync(),
+    ]);
+    if (error || !rawProfile || isSoftDeletedProfile(rawProfile)) return null;
+    const profile = applyEditOverrideToRawProfile(applyStatusOverrideFromMap(rawProfile, statusMap), editMap);
 
     // Fetch family and expectations
     let family: any = null;
     if (profile.userId) {
       const { data: f } = await supabase.from('Family').select('*').eq('userId', profile.userId).maybeSingle();
       family = f;
-    }
-    if (!family && profile.profileCreatedBy) {
-      const { data: u } = await supabase.from('User').select('id').eq('mobile_no', profile.profileCreatedBy).maybeSingle();
-      if (u?.id) {
-        const { data: f } = await supabase.from('Family').select('*').eq('userId', u.id).maybeSingle();
-        family = f;
-      }
     }
 
     const { data: expectations } = profile.userId
@@ -255,7 +249,7 @@ export async function getProfileById(displayIdOrId: string) {
     const jsonSiblings = Array.isArray(profile.jathagamData?.siblingsList) && profile.jathagamData.siblingsList.length > 0
       ? profile.jathagamData.siblingsList
       : (family?.siteLand ? (() => { try { const parsed = JSON.parse(family.siteLand); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })() : []);
-    const siblingsList = dbSiblings.length > 0 ? dbSiblings : jsonSiblings;
+    const siblingsList = Array.isArray(profile.jathagamData?.siblingsList) ? profile.jathagamData.siblingsList : (jsonSiblings.length > 0 ? jsonSiblings : dbSiblings);
 
     const dbEdu = Array.isArray(educations) && educations.length > 0
       ? educations.map((e: any) => ({ level: e.level, degree: e.degreeName, institution: e.institution }))
@@ -263,18 +257,18 @@ export async function getProfileById(displayIdOrId: string) {
     const jsonEdu = Array.isArray(profile.jathagamData?.educationList) && profile.jathagamData.educationList.length > 0
       ? profile.jathagamData.educationList
       : [];
-    const educationList = dbEdu.length > 0 ? dbEdu : (jsonEdu.length > 0 ? jsonEdu : (profile.education ? [{ level: 'Degree', degree: profile.education, institution: '' }] : []));
+    const educationList = jsonEdu.length > 0 ? jsonEdu : (dbEdu.length > 0 ? dbEdu : (profile.education ? [{ level: 'Degree', degree: profile.education, institution: '' }] : []));
 
-    const isFatherLate = String(family?.fatherLivingStatus || profile.jathagamData?.fatherLivingStatus || profile.fatherLivingStatus || family?.fatherStatus || profile.jathagamData?.fatherStatus || profile.fatherStatus).toUpperCase() === 'LATE';
-    const isMotherLate = String(family?.motherLivingStatus || profile.jathagamData?.motherLivingStatus || profile.motherLivingStatus || family?.motherStatus || profile.jathagamData?.motherStatus || profile.motherStatus).toUpperCase() === 'LATE';
+    const isFatherLate = String(profile.jathagamData?.fatherLivingStatus || profile.jathagamData?.fatherStatus || family?.fatherLivingStatus || profile.fatherLivingStatus || family?.fatherStatus || profile.fatherStatus).toUpperCase() === 'LATE';
+    const isMotherLate = String(profile.jathagamData?.motherLivingStatus || profile.jathagamData?.motherStatus || family?.motherLivingStatus || profile.motherLivingStatus || family?.motherStatus || profile.motherStatus).toUpperCase() === 'LATE';
 
-    const fatherName = family?.fatherName || profile.jathagamData?.fatherName || profile.fatherName || null;
-    const fatherOccupation = isFatherLate ? null : (family?.fatherStatus || profile.jathagamData?.fatherOccupation || profile.fatherOccupation || null);
-    const fatherMobile = family?.fatherMobile || profile.jathagamData?.fatherMobile || profile.fatherMobile || null;
+    const fatherName = profile.jathagamData?.fatherName || family?.fatherName || profile.fatherName || null;
+    const fatherOccupation = isFatherLate ? null : (profile.jathagamData?.fatherOccupation || family?.fatherStatus || profile.fatherOccupation || null);
+    const fatherMobile = profile.jathagamData?.fatherMobile || family?.fatherMobile || profile.fatherMobile || null;
 
-    const motherName = family?.motherName || profile.jathagamData?.motherName || profile.motherName || null;
-    const motherOccupation = isMotherLate ? null : (family?.motherStatus || profile.jathagamData?.motherOccupation || profile.motherOccupation || null);
-    const motherMobile = family?.motherMobile || profile.jathagamData?.motherMobile || profile.motherMobile || null;
+    const motherName = profile.jathagamData?.motherName || family?.motherName || profile.motherName || null;
+    const motherOccupation = isMotherLate ? null : (profile.jathagamData?.motherOccupation || family?.motherStatus || profile.motherOccupation || null);
+    const motherMobile = profile.jathagamData?.motherMobile || family?.motherMobile || profile.motherMobile || null;
 
     const rawChildrenAge = typeof profile.childrenAge === 'string' ? profile.childrenAge : '';
     const parsedChildrenDep = profile.jathagamData?.childrenDependency
@@ -314,25 +308,25 @@ export async function getProfileById(displayIdOrId: string) {
       motherOccupation,
       motherMobile,
 
-      workNature: family?.workNature || profile.jathagamData?.workNature || profile.workNature || null,
+      workNature: profile.jathagamData?.workNature || family?.workNature || profile.workNature || null,
       workSector: profile.jathagamData?.workSector || null,
       businessType: profile.jathagamData?.businessType || null,
       workMode: profile.workMode || profile.jathagamData?.workMode || null,
       businessDetails: profile.jathagamData?.businessDetails || null,
-      designation: family?.designation || profile.jathagamData?.designation || profile.designation || null,
-      companyName: family?.organisation || profile.jathagamData?.companyName || profile.companyName || null,
-      monthlyIncome: profile.monthlyIncome || profile.jathagamData?.monthlyIncome || family?.salary || null,
+      designation: profile.jathagamData?.designation || family?.designation || profile.designation || null,
+      companyName: profile.jathagamData?.companyName || family?.organisation || profile.companyName || null,
+      monthlyIncome: profile.jathagamData?.monthlyIncome || profile.monthlyIncome || family?.salary || null,
       annualIncome: null,
-      workCity: family?.workingAddress || profile.jathagamData?.workCity || profile.workCity || null,
-      workMapLink: family?.googleLocation || profile.jathagamData?.workMapLink || profile.workMapLink || null,
+      workCity: profile.jathagamData?.workCity || family?.workingAddress || profile.workCity || null,
+      workMapLink: profile.jathagamData?.workMapLink || family?.googleLocation || profile.workMapLink || null,
 
-      houseType: family?.houseType || profile.jathagamData?.houseType || profile.houseType || null,
-      houseSqft: family?.houseSqFt || profile.jathagamData?.houseSqft || profile.houseSqft || null,
-      rentalIncome: family?.rentalIncome || profile.jathagamData?.rentalIncomeMonthly || profile.rentalIncome || null,
-      thottam: family?.thottam || profile.jathagamData?.agriculturalLandAcres || profile.thottam || null,
-      vacantLand: family?.vacantLand || profile.jathagamData?.vacantLandSqft || profile.vacantLand || null,
-      totalAssetValue: family?.totalAssetValue || profile.jathagamData?.totalNetAssets || profile.totalAssetValue || null,
-      propertyComments: family?.assetComments || profile.jathagamData?.propertyComments || profile.propertyComments || null,
+      houseType: profile.jathagamData?.houseType || family?.houseType || profile.houseType || null,
+      houseSqft: profile.jathagamData?.houseSqft || family?.houseSqFt || profile.houseSqft || null,
+      rentalIncome: profile.jathagamData?.rentalIncomeMonthly || family?.rentalIncome || profile.rentalIncome || null,
+      thottam: profile.jathagamData?.agriculturalLandAcres || family?.thottam || profile.thottam || null,
+      vacantLand: profile.jathagamData?.vacantLandSqft || family?.vacantLand || profile.vacantLand || null,
+      totalAssetValue: profile.jathagamData?.totalNetAssets || family?.totalAssetValue || profile.totalAssetValue || null,
+      propertyComments: profile.jathagamData?.propertyComments || family?.assetComments || profile.propertyComments || null,
       goldPavun: profile.jathagamData?.goldPavun || profile.goldPavun || null,
       seerCash: profile.jathagamData?.seerCash || profile.seerCash || null,
       seerVehicle: profile.jathagamData?.seerVehicle || profile.seerVehicle || null,
@@ -357,6 +351,7 @@ export async function getProfileById(displayIdOrId: string) {
       expectations: {
         ...(profile.jathagamData?.expectations || {}),
         ...(expectations || {}),
+        ...(profile.__editedExpectations || {}),
       },
     };
   } catch (err) {
@@ -458,7 +453,7 @@ export async function registerProfileWithPrisma(formData: any) {
 
     let primaryUserId = existingUser?.id;
 
-    const chosenUsername = (formData.username || '').trim() || (formData.fullName || '').trim() || cleanMobile;
+    const chosenUsername = (formData.username || '').trim() || cleanMobile;
 
     if (!existingUser) {
       primaryUserId = crypto.randomUUID();
@@ -507,7 +502,7 @@ export async function registerProfileWithPrisma(formData: any) {
     }
 
     if (!isEditing) {
-      // For a NEW candidate registration:
+      // For a NEW candidate registration (supports N varans per Pathivalar account):
       // Check if primaryUserId already has a row in Profile (to avoid Profile_userId_key violation)
       const { data: profileWithSameUserId } = await supabase
         .from('Profile')
@@ -816,6 +811,13 @@ export async function registerProfileWithPrisma(formData: any) {
       await supabase.from('Expectations').update(expectationsPayload).eq('id', existingExp.id);
     } else {
       await supabase.from('Expectations').insert([{ id: crypto.randomUUID(), ...expectationsPayload }]);
+    }
+
+    // Persist edited profile snapshot in Supabase system store so RLS on UPDATE never loses edits
+    if (isEditing) {
+      await saveProfileEditOverrideAsync(actualProfileId, profileDisplayId, profileData, {
+        expectations: expectationsPayload,
+      });
     }
 
     return {

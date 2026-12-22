@@ -78,12 +78,14 @@ export function Step2FamilyDetails({
   language = 'TA',
   initialData,
   gender = 'MALE',
+  onDraftChange,
 }: {
   onNext: (data: Step2FormValues) => void;
   onPrev: () => void;
   language?: 'TA' | 'EN';
   initialData?: any;
   gender?: string;
+  onDraftChange?: (data: any) => void;
 }) {
   const t = formTranslations[language];
 
@@ -121,6 +123,7 @@ export function Step2FamilyDetails({
     control,
     setValue,
     watch,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<Step2FormValues>({
@@ -233,6 +236,17 @@ export function Step2FamilyDetails({
     };
     onNext(cleanedData);
   };
+
+  useEffect(() => {
+    if (!onDraftChange) return;
+    const subscription = watch((values) => {
+      onDraftChange(values);
+    });
+    return () => {
+      subscription.unsubscribe();
+      onDraftChange(getValues());
+    };
+  }, [watch, getValues, onDraftChange]);
 
   const onFormInvalid = (formErrors: any) => {
     console.warn('Step2 validation errors:', formErrors);
@@ -657,7 +671,7 @@ export function Step2FamilyDetails({
                   {language === 'TA' ? 'கூகுள் வரைபட இருப்பிடம்' : 'Business Google Map Link'}
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   {...register('workMapLink')}
                   className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:outline-none transition-all"
                 />
@@ -814,7 +828,7 @@ export function Step2FamilyDetails({
                   {language === 'TA' ? 'அலுவலக கூகுள் வரைபட இணைப்பு' : 'Office Map Link (Optional)'}
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   {...register('workMapLink')}
                   className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:outline-none transition-all"
                 />

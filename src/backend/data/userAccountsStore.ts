@@ -9,6 +9,7 @@ export interface StoredUserAccountOverride {
   mobile: string;
   username?: string;
   password?: string;
+  deleted?: boolean;
   updatedAt: string;
 }
 
@@ -58,6 +59,7 @@ export function saveUserOverride(params: {
   mobile: string;
   username?: string;
   password?: string;
+  deleted?: boolean;
 }): StoredUserAccountOverride | null {
   const cleanMob = cleanMobile(params.mobile);
   if (!cleanMob) return null;
@@ -70,6 +72,7 @@ export function saveUserOverride(params: {
     mobile: cleanMob,
     username: params.username !== undefined ? params.username : all[idx]?.username,
     password: params.password !== undefined ? params.password : all[idx]?.password,
+    deleted: params.deleted !== undefined ? params.deleted : all[idx]?.deleted,
     updatedAt: now,
   };
 
@@ -149,6 +152,7 @@ export async function saveUserOverrideAsync(params: {
   mobile: string;
   username?: string;
   password?: string;
+  deleted?: boolean;
 }): Promise<StoredUserAccountOverride | null> {
   const cleanMob = cleanMobile(params.mobile);
   if (!cleanMob) return null;
@@ -160,6 +164,7 @@ export async function saveUserOverrideAsync(params: {
     mobile: cleanMob,
     username: params.username !== undefined ? params.username : existing?.username,
     password: params.password !== undefined ? params.password : existing?.password,
+    deleted: params.deleted !== undefined ? params.deleted : existing?.deleted,
     updatedAt: now,
   };
 

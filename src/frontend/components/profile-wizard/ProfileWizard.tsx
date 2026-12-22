@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Step1PersonalInfo } from './Step1PersonalInfo';
 import { Step2FamilyDetails } from './Step2FamilyDetails';
 import { Step3Expectations } from './Step3Expectations';
 import { Step4Payment } from './Step4Payment';
 import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileView';
 import { useLanguage } from '@/frontend/context/LanguageContext';
+import { cleanPathivalarMobile, getScopedKey } from '@/frontend/utils/pathivalarSession';
 import { BRANDING } from '@/constants/branding';
 import BrandLogo from '../BrandLogo';
 import { ShieldCheck, Sparkles, CheckCircle2, Heart, ArrowLeft, Eye, Lock, Check, User, Users, Loader2 } from 'lucide-react';
@@ -289,6 +290,11 @@ export default function ProfileWizard({
   const [gender, setGender] = useState<string>(initialData?.gender || 'MALE');
   const [completedProfile, setCompletedProfile] = useState<any | null>(null);
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
+  const [autoSaveToast, setAutoSaveToast] = useState<string>('');
+  const latestFormDataRef = useRef<any>(formData);
+  useEffect(() => {
+    latestFormDataRef.current = formData;
+  }, [formData]);
 
   // Track completion status of steps to enforce sequential completion
   const [completedSteps, setCompletedSteps] = useState<{ [step: number]: boolean }>({
@@ -344,6 +350,7 @@ export default function ProfileWizard({
         if (urlParams.get('new') === 'true') {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(COMPLETED_STEPS_KEY);
+          localStorage.removeItem('namma_matrimony_profile');
           const userMobile = localStorage.getItem('namma_user_mobile');
           setFormData(userMobile ? { whatsappNumber: userMobile } : {});
           setCompletedSteps({ 0: false, 1: false, 2: false });
@@ -412,14 +419,79 @@ export default function ProfileWizard({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentStep]);
 
+  const autoSaveEditToServer = async (mergedData: any) => {
+    const isEditingProfile = Boolean(
+      mergedData?.profileId ||
+      mergedData?.id ||
+      mergedData?.editDisplayId ||
+      mergedData?.displayId ||
+      mergedData?.registrationId
+    );
+    if (!isEditingProfile || !mergedData?.fullName) return;
+
+    const storedMob = typeof window !== 'undefined' ? localStorage.getItem('namma_user_mobile') || '' : '';
+    const cleanMob = cleanPathivalarMobile(mergedData.whatsappNumber || storedMob);
+    if (cleanMob.length < 10) return;
+
+    try {
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...mergedData,
+          whatsappNumber: mergedData.whatsappNumber || cleanMob,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && data?.profile) {
+        try {
+          const savedList = JSON.parse(localStorage.getItem('namma_registrations') || '[]');
+          const updatedList = Array.isArray(savedList)
+            ? [data.profile, ...savedList.filter((r: any) => r.id !== data.profile.id && r.displayId !== data.profile.displayId)]
+            : [data.profile];
+          const serialized = JSON.stringify(updatedList);
+          localStorage.setItem('namma_registrations', serialized);
+          localStorage.setItem(getScopedKey(cleanMob, 'registrations'), serialized);
+        } catch { }
+        setAutoSaveToast(
+          language === 'TA'
+            ? 'திருத்தப்பட்ட விவரங்கள் உடனடியாகச் சேமிக்கப்பட்டன!'
+            : 'Edited details saved automatically!'
+        );
+        setTimeout(() => setAutoSaveToast(''), 2800);
+      }
+    } catch (err) {
+      console.warn('Auto-save on edit step failed:', err);
+    }
+  };
+
+  const handleDraftChange = useCallback((stepData: any) => {
+    const merged = { ...(latestFormDataRef.current || {}), ...stepData };
+    latestFormDataRef.current = merged;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch { }
+  }, []);
+
+  const handleStepSwitch = (targetStep: number) => {
+    const latest = latestFormDataRef.current || formData;
+    setFormData(latest);
+    if (targetStep !== currentStep) {
+      void autoSaveEditToServer(latest);
+    }
+    setCurrentStep(targetStep);
+  };
+
   const updateFormData = (stepData: any) => {
-    const updated = { ...formData, ...stepData };
+    const updated = { ...(latestFormDataRef.current || formData), ...stepData };
+    latestFormDataRef.current = updated;
     setFormData(updated);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to save draft', e);
     }
+    void autoSaveEditToServer(updated);
   };
 
   const handleStep1Next = (data: any) => {
@@ -511,6 +583,13 @@ export default function ProfileWizard({
       <AkshayamProfileView
         profile={completedProfile}
         language={language}
+        onBack={() => {
+          if (typeof window !== 'undefined' && window.history.length > 1) {
+            window.history.back();
+          } else if (typeof window !== 'undefined') {
+            window.location.href = '/';
+          }
+        }}
         onEdit={() => {
           setCompletedProfile(null);
           setCurrentStep(0);
@@ -621,7 +700,7 @@ export default function ProfileWizard({
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => setCurrentStep(idx)}
+                    onClick={() => handleStepSwitch(idx)}
                     className={`p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border text-left transition-all duration-300 flex flex-col justify-between cursor-pointer relative group ${isActive
                       ? theme.tabActive
                       : isCompleted
@@ -718,26 +797,29 @@ export default function ProfileWizard({
                   language={language}
                   initialData={formData}
                   onGenderChange={setGender}
+                  onDraftChange={handleDraftChange}
                 />
               )}
 
               {currentStep === 1 && (
                 <Step2FamilyDetails
                   onNext={handleStep2Next}
-                  onPrev={() => setCurrentStep(0)}
+                  onPrev={() => handleStepSwitch(0)}
                   language={language}
                   initialData={formData}
                   gender={gender}
+                  onDraftChange={handleDraftChange}
                 />
               )}
 
               {currentStep === 2 && (
                 <Step3Expectations
                   onNext={handleStep3Next}
-                  onPrev={() => setCurrentStep(1)}
+                  onPrev={() => handleStepSwitch(1)}
                   language={language}
                   initialData={formData}
                   gender={gender}
+                  onDraftChange={handleDraftChange}
                 />
               )}
 
@@ -750,7 +832,7 @@ export default function ProfileWizard({
                       window.location.href = '/';
                     }
                   }}
-                  onPrev={() => setCurrentStep(2)}
+                  onPrev={() => handleStepSwitch(2)}
                   language={language}
                   initialData={formData}
                 />
@@ -782,6 +864,13 @@ export default function ProfileWizard({
           © {new Date().getFullYear()} {BRANDING.brandName}. {language === 'TA' ? 'அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.' : 'All rights reserved.'}
         </div>
       </footer>
+
+      {autoSaveToast && (
+        <div className="fixed bottom-5 right-5 z-50 bg-emerald-800 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-emerald-500 flex items-center gap-2 text-xs sm:text-sm font-bold animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+          <span>{autoSaveToast}</span>
+        </div>
+      )}
     </div>
   );
 }

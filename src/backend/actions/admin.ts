@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { getDeletedProfilesSetAsync } from '@/backend/utils/deletedProfilesStore';
 import { setProfileStatusOverrideAsync, getProfileStatusOverridesMapAsync, applyStatusOverrideFromMap } from '@/backend/utils/profileStatusStore';
+import { getProfileEditOverridesMapAsync, applyEditOverrideToRawProfile } from '@/backend/utils/profileEditStore';
 
 export function parseSupabaseStorageUrl(url?: string | null): { bucket: string; path: string } | null {
   if (!url || typeof url !== 'string') return null;
@@ -51,10 +52,11 @@ export async function getAllProfilesForAdmin(options?: {
       query = query.eq('gender', options.gender);
     }
 
-    const [{ data: rawProfiles, error }, deletedSet, statusMap] = await Promise.all([
+    const [{ data: rawProfiles, error }, deletedSet, statusMap, editMap] = await Promise.all([
       query.order('id', { ascending: false }),
       getDeletedProfilesSetAsync(),
       getProfileStatusOverridesMapAsync(),
+      getProfileEditOverridesMapAsync(),
     ]);
 
     if (error) {
@@ -71,7 +73,7 @@ export async function getAllProfilesForAdmin(options?: {
         if (pDisp && deletedSet.displayIds.has(pDisp)) return false;
         return true;
       })
-      .map((p: any) => applyStatusOverrideFromMap(p, statusMap));
+      .map((p: any) => applyEditOverrideToRawProfile(applyStatusOverrideFromMap(p, statusMap), editMap));
 
     // Fast bulk fetching of associated Users, Families, Siblings, and Educations
     const userIds = Array.from(new Set(profiles.map((p) => p.userId).filter(Boolean)));

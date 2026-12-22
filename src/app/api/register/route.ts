@@ -40,10 +40,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result);
   } catch (err: any) {
     console.error('Registration API error:', err);
+    const msg = err?.message || 'Internal server error';
+    const isDuplicate = msg.includes('ஒரு மொபைல் எண்ணிற்கு ஒரு வரன் மட்டுமே') || msg.includes('Cannot create 2 profiles');
     return NextResponse.json({
       success: false,
-      error: err.message || 'Internal server error',
-    }, { status: 500 });
+      error: msg,
+    }, { status: isDuplicate ? 409 : 500 });
   }
 }
 
