@@ -5,6 +5,7 @@ import AkshayamProfileView from '@/frontend/components/profile/AkshayamProfileVi
 import { useLanguage } from '@/frontend/context/LanguageContext';
 import BrandLogo from '@/frontend/components/BrandLogo';
 import { BRANDING } from '@/constants/branding';
+import { CASTE_OPTIONS } from '@/constants/demographics';
 import { activatePathivalarSession, clearActivePathivalarSession } from '@/frontend/utils/pathivalarSession';
 import {
   X,
@@ -74,6 +75,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   // Signup form state
   const [signupMobile, setSignupMobile] = useState('');
   const [signupUsername, setSignupUsername] = useState('');
+  const [signupCaste, setSignupCaste] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
@@ -318,6 +320,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         activatePathivalarSession({
           mobile: data.user.mobile,
           username: data.user.username,
+          caste: data.user.caste,
           profiles: Array.isArray(data.profiles) ? data.profiles : [],
         });
         if (Array.isArray(data.profiles)) {
@@ -369,6 +372,15 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
       return;
     }
 
+    if (!signupCaste.trim()) {
+      setAuthError(
+        language === 'TA'
+          ? 'சமூகம் / சாதியைத் தேர்ந்தெடுக்கவும்'
+          : 'Please select your caste'
+      );
+      return;
+    }
+
     const pass = signupPassword.trim();
     if (!pass || pass.length < 4) {
       setAuthError(
@@ -395,6 +407,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
           action: 'signup',
           mobile: cleanMobile,
           username: uName,
+          caste: signupCaste.trim(),
           password: pass,
         }),
       });
@@ -404,6 +417,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         activatePathivalarSession({
           mobile: data.user.mobile,
           username: data.user.username,
+          caste: data.user.caste || signupCaste.trim(),
           profiles: [],
         });
 
@@ -414,6 +428,7 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         setAuthSuccessMsg(language === 'TA' ? 'பதிவாளர் விவர கணக்கு உருவாக்கப்பட்டது!' : 'Account created successfully!');
         setSignupMobile('');
         setSignupUsername('');
+        setSignupCaste('');
         setSignupPassword('');
         setSignupConfirmPassword('');
       } else {
@@ -886,6 +901,25 @@ export default function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                       className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                       required
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                      {language === 'TA' ? 'சமூகம் / சாதி (Caste)' : 'Caste'} *
+                    </label>
+                    <select
+                      value={signupCaste}
+                      onChange={(e) => setSignupCaste(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-xs sm:text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                      required
+                    >
+                      <option value="">{language === 'TA' ? 'சாதியைத் தேர்ந்தெடுக்கவும்...' : 'Select Caste...'}</option>
+                      {CASTE_OPTIONS.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {language === 'TA' ? c.labelTa : c.labelEn}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>

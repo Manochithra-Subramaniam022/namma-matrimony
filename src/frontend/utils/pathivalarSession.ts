@@ -8,6 +8,7 @@ const ACTIVE_KEYS = [
   'namma_user_mobile',
   'namma_thanivivaram_username',
   'namma_user_name',
+  'namma_user_caste',
   'namma_thanivivaram_user',
   'namma_pathivalar_session_id',
   'namma_registrations',
@@ -22,7 +23,7 @@ export function cleanPathivalarMobile(mobile?: string | null): string {
   return String(mobile || '').replace(/\D/g, '').slice(-10);
 }
 
-export function getScopedKey(mobile: string, key: 'decisions' | 'sent_requests' | 'registrations'): string {
+export function getScopedKey(mobile: string, key: 'decisions' | 'sent_requests' | 'registrations' | 'caste'): string {
   const cleanMob = cleanPathivalarMobile(mobile);
   return `namma_pv_${cleanMob}_${key}`;
 }
@@ -30,6 +31,7 @@ export function getScopedKey(mobile: string, key: 'decisions' | 'sent_requests' 
 export function activatePathivalarSession(params: {
   mobile: string;
   username: string;
+  caste?: string;
   profiles?: any[];
 }): string {
   if (typeof window === 'undefined') return '';
@@ -41,14 +43,28 @@ export function activatePathivalarSession(params: {
   // Clear previous Pathivalar's active keys so nothing leaks across accounts
   ACTIVE_KEYS.forEach((k) => localStorage.removeItem(k));
 
+  let resolvedCaste = (params.caste || '').trim();
+  if (!resolvedCaste) {
+    try {
+      resolvedCaste = (localStorage.getItem(getScopedKey(cleanMob, 'caste')) || '').trim();
+    } catch { }
+  }
+  if (!resolvedCaste && Array.isArray(params.profiles) && params.profiles[0]?.caste) {
+    resolvedCaste = String(params.profiles[0].caste).trim();
+  }
+
   localStorage.setItem('namma_thanivivaram_active', 'true');
   localStorage.setItem('namma_user_mobile', cleanMob);
   localStorage.setItem('namma_thanivivaram_username', username);
   localStorage.setItem('namma_user_name', username);
+  if (resolvedCaste) {
+    localStorage.setItem('namma_user_caste', resolvedCaste);
+    localStorage.setItem(getScopedKey(cleanMob, 'caste'), resolvedCaste);
+  }
   localStorage.setItem('namma_pathivalar_session_id', sessionId);
   localStorage.setItem(
     'namma_thanivivaram_user',
-    JSON.stringify({ mobile: cleanMob, username, sessionId })
+    JSON.stringify({ mobile: cleanMob, username, caste: resolvedCaste || undefined, sessionId })
   );
   try {
     sessionStorage.setItem('namma_pathivalar_session_id', sessionId);
@@ -134,6 +150,7 @@ export function clearActivePathivalarSession(options?: {
     localStorage.removeItem(getScopedKey(cleanMob, 'decisions'));
     localStorage.removeItem(getScopedKey(cleanMob, 'sent_requests'));
     localStorage.removeItem(getScopedKey(cleanMob, 'registrations'));
+    localStorage.removeItem(getScopedKey(cleanMob, 'caste'));
   }
 
   try {

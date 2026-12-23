@@ -386,11 +386,14 @@ export async function GET(req: NextRequest) {
 
     // Return the results slice up to limit, wrapping storage URLs so private bucket photos load cleanly
     const finalResults = filtered.slice(0, limit).map((p) => {
-      const photoUrl = p.photoUrl && p.photoUrl.includes('/storage/v1/object/')
-        ? `/api/storage/document?url=${encodeURIComponent(p.photoUrl)}`
-        : p.photoUrl;
+      const isPhotoHidden = Boolean(p.hidePhoto ?? p.jathagamData?.hidePhoto ?? false);
+      const rawPhoto = isPhotoHidden ? null : p.photoUrl;
+      const photoUrl = rawPhoto && rawPhoto.includes('/storage/v1/object/')
+        ? `/api/storage/document?url=${encodeURIComponent(rawPhoto)}`
+        : rawPhoto;
       return {
         ...p,
+        hidePhoto: isPhotoHidden,
         casteVisibility: p.jathagamData?.casteVisibility || 'MY_CASTE',
         visibleToCastes: Array.isArray(p.jathagamData?.visibleToCastes) ? p.jathagamData.visibleToCastes : [],
         photoUrl,

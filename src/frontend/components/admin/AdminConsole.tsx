@@ -86,10 +86,14 @@ export default function AdminConsole() {
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [extraAdminUsername, setExtraAdminUsername] = useState('');
   const [extraAdminPassword, setExtraAdminPassword] = useState('');
+  const [showAdminNewPassword, setShowAdminNewPassword] = useState(false);
+  const [showAdminConfirmPassword, setShowAdminConfirmPassword] = useState(false);
+  const [showExtraAdminPassword, setShowExtraAdminPassword] = useState(false);
   const [isSavingSecurity, setIsSavingSecurity] = useState(false);
 
   const [userPasswordTarget, setUserPasswordTarget] = useState<{ username: string; mobile: string } | null>(null);
   const [userNewPassword, setUserNewPassword] = useState('');
+  const [showUserNewPassword, setShowUserNewPassword] = useState(false);
   const [isSavingUserPassword, setIsSavingUserPassword] = useState(false);
 
   // Filters & Search
@@ -2397,22 +2401,42 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
                 </select>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="password"
-                  value={adminNewPassword}
-                  onChange={(e) => setAdminNewPassword(e.target.value)}
-                  placeholder={language === 'TA' ? 'புதிய கடவுச்சொல்' : 'New Password'}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
-                  required
-                />
-                <input
-                  type="password"
-                  value={adminConfirmPassword}
-                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                  placeholder={language === 'TA' ? 'உறுதிப்படுத்து' : 'Confirm Password'}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    type={showAdminNewPassword ? 'text' : 'password'}
+                    value={adminNewPassword}
+                    onChange={(e) => setAdminNewPassword(e.target.value)}
+                    placeholder={language === 'TA' ? 'புதிய கடவுச்சொல்' : 'New Password'}
+                    className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminNewPassword((v) => !v)}
+                    className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showAdminNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showAdminConfirmPassword ? 'text' : 'password'}
+                    value={adminConfirmPassword}
+                    onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                    placeholder={language === 'TA' ? 'உறுதிப்படுத்து' : 'Confirm Password'}
+                    className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminConfirmPassword((v) => !v)}
+                    className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    aria-label="Toggle confirm password visibility"
+                  >
+                    {showAdminConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
@@ -2437,14 +2461,24 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
                   className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
                   required
                 />
-                <input
-                  type="password"
-                  value={extraAdminPassword}
-                  onChange={(e) => setExtraAdminPassword(e.target.value)}
-                  placeholder={language === 'TA' ? 'கடவுச்சொல்' : 'Password'}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    type={showExtraAdminPassword ? 'text' : 'password'}
+                    value={extraAdminPassword}
+                    onChange={(e) => setExtraAdminPassword(e.target.value)}
+                    placeholder={language === 'TA' ? 'கடவுச்சொல்' : 'Password'}
+                    className="w-full h-10 px-3 pr-10 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 focus:border-primary focus:outline-none"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowExtraAdminPassword((v) => !v)}
+                    className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    aria-label="Toggle extra admin password visibility"
+                  >
+                    {showExtraAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
@@ -2507,15 +2541,25 @@ ${cAge ? `*வயது:* ${cAge} வயது\n` : ''}*சமூகம் & க
               <div className="font-bold text-gray-900">{userPasswordTarget.username}</div>
               <div className="font-mono">+91 {userPasswordTarget.mobile}</div>
             </div>
-            <input
-              type="password"
-              value={userNewPassword}
-              onChange={(e) => setUserNewPassword(e.target.value)}
-              placeholder={language === 'TA' ? 'புதிய கடவுச்சொல் (குறைந்தது 4 எழுத்து)' : 'New Password (min 4 chars)'}
-              className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-sm font-medium text-gray-900 focus:border-primary focus:bg-white focus:outline-none"
-              required
-              autoFocus
-            />
+            <div className="relative">
+              <input
+                type={showUserNewPassword ? 'text' : 'password'}
+                value={userNewPassword}
+                onChange={(e) => setUserNewPassword(e.target.value)}
+                placeholder={language === 'TA' ? 'புதிய கடவுச்சொல் (குறைந்தது 4 எழுத்து)' : 'New Password (min 4 chars)'}
+                className="w-full h-11 px-3.5 pr-10 rounded-xl border border-gray-300 bg-[#FFFDF9] text-sm font-medium text-gray-900 focus:border-primary focus:bg-white focus:outline-none"
+                required
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => setShowUserNewPassword((v) => !v)}
+                className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
+                aria-label="Toggle user password visibility"
+              >
+                {showUserNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"

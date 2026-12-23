@@ -235,6 +235,19 @@ export default function LandingPage() {
 
   useEffect(() => {
     try {
+      const storedCaste = localStorage.getItem('namma_user_caste') || '';
+      if (storedCaste) {
+        setViewerCaste(storedCaste);
+        return;
+      }
+      const userStr = localStorage.getItem('namma_thanivivaram_user');
+      if (userStr) {
+        const u = JSON.parse(userStr);
+        if (u?.caste) {
+          setViewerCaste(u.caste);
+          return;
+        }
+      }
       const regsStr = localStorage.getItem('namma_registrations');
       if (regsStr) {
         const regs = JSON.parse(regsStr);
@@ -544,11 +557,18 @@ export default function LandingPage() {
       let currentViewerCaste = viewerCaste;
       if (!currentViewerCaste && typeof window !== 'undefined') {
         try {
-          const regs = JSON.parse(localStorage.getItem('namma_registrations') || '[]');
-          if (Array.isArray(regs) && regs[0]?.caste) {
-            currentViewerCaste = regs[0].caste;
-            setViewerCaste(currentViewerCaste);
+          currentViewerCaste = localStorage.getItem('namma_user_caste') || '';
+          if (!currentViewerCaste) {
+            const uStr = localStorage.getItem('namma_thanivivaram_user');
+            if (uStr) currentViewerCaste = JSON.parse(uStr)?.caste || '';
           }
+          if (!currentViewerCaste) {
+            const regs = JSON.parse(localStorage.getItem('namma_registrations') || '[]');
+            if (Array.isArray(regs) && regs[0]?.caste) {
+              currentViewerCaste = regs[0].caste;
+            }
+          }
+          if (currentViewerCaste) setViewerCaste(currentViewerCaste);
         } catch { }
       }
       const params = new URLSearchParams({
@@ -731,7 +751,7 @@ export default function LandingPage() {
           {/* Photo and Core Info */}
           <div className="flex items-start gap-3.5">
             <div className="w-20 h-24 rounded-xl overflow-hidden border-2 border-[#D4AF37]/60 shrink-0 bg-black/30 relative">
-              {p.photoUrl ? (
+              {p.photoUrl && !Boolean(p.hidePhoto ?? p.jathagamData?.hidePhoto) ? (
                 <img
                   src={getDocumentViewerUrl(p.photoUrl)}
                   alt={pName}
@@ -876,13 +896,12 @@ export default function LandingPage() {
                         setDataRequestTarget(p);
                         setIsDataRequestModalOpen(true);
                       }}
-                      className={`w-full py-2 px-3 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs ${
-                        reqSt === 'ACCEPTED'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-not-allowed'
-                          : reqSt === 'PENDING'
-                            ? 'bg-amber-100 text-amber-900 border-amber-300 cursor-not-allowed opacity-90'
-                            : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300 cursor-pointer'
-                      }`}
+                      className={`w-full py-2 px-3 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs ${reqSt === 'ACCEPTED'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-not-allowed'
+                        : reqSt === 'PENDING'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300 cursor-not-allowed opacity-90'
+                          : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300 cursor-pointer'
+                        }`}
                       title={isLocked ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent') : (language === 'TA' ? 'தொடர்பு எண் மற்றும் புகைப்படத்தை கோரவும்' : 'Request contact number and photo')}
                     >
                       {isLocked ? <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" /> : <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />}
@@ -891,7 +910,9 @@ export default function LandingPage() {
                           ? (language === 'TA' ? '✓ அனுமதி வழங்கப்பட்டது' : 'Access Granted')
                           : reqSt === 'PENDING'
                             ? (language === 'TA' ? 'ஏற்கனவே கோரிக்கை அனுப்பப்பட்டது' : 'Already Request Sent')
-                            : (language === 'TA' ? '📱 தொடர்பு எண் / புகைப்படம் கோரவும்' : 'Request Phone / Photo')}
+                            : (p.photoUrl && !Boolean(p.hidePhoto ?? p.jathagamData?.hidePhoto))
+                              ? (language === 'TA' ? '📱 தொடர்பு எண் கோரவும்' : 'Request Phone Number')
+                              : (language === 'TA' ? '📱 தொடர்பு எண் / புகைப்படம் கோரவும்' : 'Request Phone / Photo')}
                       </span>
                     </button>
                   );
@@ -1664,9 +1685,6 @@ export default function LandingPage() {
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>{language === 'TA' ? 'புதிய வரன்கள்' : 'New Matches'}</span>
-                  <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-white/20 font-black">
-                    {newProfiles.length}
-                  </span>
                 </button>
 
                 {/* 2. Shortlisted / Approved */}
@@ -1680,11 +1698,6 @@ export default function LandingPage() {
                 >
                   <Heart className="w-3.5 h-3.5 fill-current text-rose-300" />
                   <span>{language === 'TA' ? 'விருப்பமானவை (Shortlist)' : 'Shortlisted'}</span>
-                  {shortlistedProfiles.length > 0 && (
-                    <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-white/20 font-black">
-                      {shortlistedProfiles.length}
-                    </span>
-                  )}
                 </button>
 
                 {/* 3. On Hold */}
@@ -1698,11 +1711,6 @@ export default function LandingPage() {
                 >
                   <Clock className="w-3.5 h-3.5 text-amber-300" />
                   <span>{language === 'TA' ? 'பரிசீலனையில் (Hold)' : 'On Hold'}</span>
-                  {holdProfiles.length > 0 && (
-                    <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-white/20 font-black">
-                      {holdProfiles.length}
-                    </span>
-                  )}
                 </button>
 
                 {/* 4. பார்க்கப்பட்டவை (Seen / Reviewed) */}
@@ -1721,11 +1729,6 @@ export default function LandingPage() {
                 >
                   <Eye className="w-3.5 h-3.5 text-gray-400" />
                   <span>{language === 'TA' ? 'பார்க்கப்பட்டவை' : 'Seen / Viewed'}</span>
-                  {seenProfiles.length > 0 && (
-                    <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-white/20 font-black">
-                      {seenProfiles.length}
-                    </span>
-                  )}
                 </button>
               </div>
 
@@ -1737,8 +1740,8 @@ export default function LandingPage() {
                       type="button"
                       onClick={() => setViewerCasteMode('MY_CASTE')}
                       className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewerCasteMode === 'MY_CASTE'
-                          ? 'bg-primary text-white shadow-xs'
-                          : 'text-gray-700 hover:text-primary'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-gray-700 hover:text-primary'
                         }`}
                     >
                       {language === 'TA' ? 'என் சாதி மட்டும்' : 'View My Caste Only'}
@@ -1747,8 +1750,8 @@ export default function LandingPage() {
                       type="button"
                       onClick={() => setViewerCasteMode('ALL_CASTE')}
                       className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewerCasteMode === 'ALL_CASTE'
-                          ? 'bg-primary text-white shadow-xs'
-                          : 'text-gray-700 hover:text-primary'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'text-gray-700 hover:text-primary'
                         }`}
                     >
                       {language === 'TA' ? 'அனைத்து சாதிகள்' : 'All Castes'}
@@ -1885,30 +1888,6 @@ export default function LandingPage() {
                     <div className="w-100 min-w-0">{renderCandidateCard(p)}</div>
                   </div>
                 ))}
-              </div>
-            )}
-
-            {/* Empty State for specific Dosham selection */}
-            {!isSearching && displayedProfiles.length > 0 && finalFilteredProfiles.length === 0 && (
-              <div className="max-w-md mx-auto bg-white rounded-3xl p-6 text-center border border-primary/20 shadow-xs space-y-3">
-                <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto text-xl">
-                  {DOSHAM_GROUPS.find((g) => g.key === selectedDoshamGroup)?.icon || '🕊️'}
-                </div>
-                <h4 className="font-bold text-base text-gray-900">
-                  {language === 'TA' ? 'இந்த தோஷப் பிரிவில் வரன்கள் இல்லை' : 'No Profiles in this Dosham Category'}
-                </h4>
-                <p className="text-xs text-gray-500">
-                  {language === 'TA'
-                    ? 'தேர்ந்தெடுக்கப்பட்ட தோஷத்தில் வரன்கள் இல்லை. அனைத்து வரன்களையும் காண "அனைத்தும்" என்பதைத் தேர்ந்தெடுக்கவும்.'
-                    : 'No matches found under this dosham. Click All Horoscopes to view all candidates.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDoshamGroup('ALL')}
-                  className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-light transition-all cursor-pointer"
-                >
-                  {language === 'TA' ? 'அனைத்து ஜாதகங்களையும் காண்க' : 'View All Horoscopes'}
-                </button>
               </div>
             )}
 
