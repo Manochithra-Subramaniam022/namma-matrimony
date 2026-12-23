@@ -505,6 +505,7 @@ export function Step1PersonalInfo({
       activatePathivalarSession({
         mobile: user.mobile,
         username: user.username,
+        caste: user.caste,
         profiles: Array.isArray(data.profiles) ? data.profiles : undefined,
       });
 

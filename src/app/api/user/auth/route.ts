@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action = 'login', identifier, mobile, username, password, newPassword } = body || {};
+    const { action = 'login', identifier, mobile, username, password, newPassword, caste } = body || {};
 
     if (action === 'admin_reset_password') {
       if (!verifyAdminRequest(req)) {
@@ -253,6 +253,14 @@ export async function POST(req: NextRequest) {
         }, { status: 400 });
       }
 
+      const cleanCaste = (caste || '').trim();
+      if (!cleanCaste) {
+        return NextResponse.json({
+          success: false,
+          error: 'சமூகம் / சாதியைத் தேர்ந்தெடுக்கவும்',
+        }, { status: 400 });
+      }
+
       // Check separately if mobile or username already exists (avoid .or().maybeSingle() error if two different rows match)
       const [{ data: existingByMobile }, { data: existingByUsername }] = await Promise.all([
         supabase
@@ -294,6 +302,7 @@ export async function POST(req: NextRequest) {
             mobile: cleanMobile,
             username: cleanUsername,
             password: cleanPassword,
+            caste: cleanCaste,
             deleted: false,
           });
           return NextResponse.json({
@@ -302,6 +311,7 @@ export async function POST(req: NextRequest) {
               id: existingByMobile.id,
               mobile: cleanMobile,
               username: cleanUsername,
+              caste: cleanCaste,
             },
             profiles: [],
             message: 'பதிவாளர் விவர கணக்கு வெற்றிகரமாக உருவாக்கப்பட்டது',
@@ -350,6 +360,14 @@ export async function POST(req: NextRequest) {
         }, { status: 500 });
       }
 
+      await saveUserOverrideAsync({
+        mobile: cleanMobile,
+        username: cleanUsername,
+        password: cleanPassword,
+        caste: cleanCaste,
+        deleted: false,
+      });
+
       const profiles = await getProfilesByMobile(cleanMobile);
 
       return NextResponse.json({
@@ -358,6 +376,7 @@ export async function POST(req: NextRequest) {
           id: newUserId,
           mobile: cleanMobile,
           username: cleanUsername,
+          caste: cleanCaste,
         },
         profiles,
         message: 'பதிவாளர் விவர கணக்கு வெற்றிகரமாக உருவாக்கப்பட்டது',
@@ -444,12 +463,15 @@ export async function POST(req: NextRequest) {
         : null;
       const resolvedUsername = override?.username || profileAccountUsername || baseUsername || candidateName || user.mobile_no || 'பயனர்';
 
+      const resolvedCaste = override?.caste || (profiles && profiles.length > 0 ? profiles[0]?.caste : '') || '';
+
       return NextResponse.json({
         success: true,
         user: {
           id: user.id,
           mobile: user.mobile_no || '',
           username: resolvedUsername,
+          caste: resolvedCaste,
         },
         profiles,
         message: 'வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்',

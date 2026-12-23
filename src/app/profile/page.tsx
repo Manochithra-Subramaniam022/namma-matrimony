@@ -6,6 +6,7 @@ import { useLanguage } from '@/frontend/context/LanguageContext';
 import BrandLogo from '@/frontend/components/BrandLogo';
 import { ProfilePageSkeleton } from '@/frontend/components/SkeletonLoaders';
 import { BRANDING } from '@/constants/branding';
+import { CASTE_OPTIONS } from '@/constants/demographics';
 import { activatePathivalarSession, clearActivePathivalarSession } from '@/frontend/utils/pathivalarSession';
 import {
   UserPlus,
@@ -144,6 +145,7 @@ export default function ProfilePage() {
   // Signup form state
   const [signupMobile, setSignupMobile] = useState('');
   const [signupUsername, setSignupUsername] = useState('');
+  const [signupCaste, setSignupCaste] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
@@ -187,6 +189,7 @@ export default function ProfilePage() {
       activatePathivalarSession({
         mobile: user.mobile,
         username: user.username,
+        caste: user.caste,
         profiles: Array.isArray(data.profiles) ? data.profiles : [],
       });
 
@@ -219,6 +222,10 @@ export default function ProfilePage() {
       setAuthError(language === 'TA' ? 'பயனர் பெயர் குறைந்தது 3 எழுத்துக்கள் கொண்டிருக்க வேண்டும்' : 'Username must be at least 3 characters');
       return;
     }
+    if (!signupCaste.trim()) {
+      setAuthError(language === 'TA' ? 'சமூகம் / சாதியைத் தேர்ந்தெடுக்கவும்' : 'Please select your caste');
+      return;
+    }
     if (signupPassword.length < 4) {
       setAuthError(language === 'TA' ? 'கடவுச்சொல் குறைந்தது 4 எழுத்துக்கள் கொண்டிருக்க வேண்டும்' : 'Password must be at least 4 characters');
       return;
@@ -237,6 +244,7 @@ export default function ProfilePage() {
           action: 'signup',
           mobile: cleanMob,
           username: trimmedUser,
+          caste: signupCaste.trim(),
           password: signupPassword,
         }),
       });
@@ -250,6 +258,7 @@ export default function ProfilePage() {
       activatePathivalarSession({
         mobile: user.mobile,
         username: user.username,
+        caste: user.caste || signupCaste.trim(),
         profiles: [],
       });
 
@@ -257,6 +266,7 @@ export default function ProfilePage() {
       setUserMobile(user.mobile);
       setThanivivaramUser({ mobile: user.mobile, username: user.username });
       setRegistrations([]);
+      setSignupCaste('');
       setSignupPassword('');
       setSignupConfirmPassword('');
       checkUnreadRequests(user.mobile);
@@ -841,6 +851,24 @@ export default function ProfilePage() {
                     className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
                     required
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-800 uppercase mb-1">
+                    {language === 'TA' ? 'சமூகம் / சாதி (Caste)' : 'Caste'} *
+                  </label>
+                  <select
+                    value={signupCaste}
+                    onChange={(e) => setSignupCaste(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-gray-300 bg-[#FFFDF9] text-gray-900 font-medium text-sm focus:border-primary focus:bg-white focus:outline-none transition-all"
+                    required
+                  >
+                    <option value="">{language === 'TA' ? 'சாதியைத் தேர்ந்தெடுக்கவும்...' : 'Select Caste...'}</option>
+                    {CASTE_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {language === 'TA' ? c.labelTa : c.labelEn}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>

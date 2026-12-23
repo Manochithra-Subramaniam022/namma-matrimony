@@ -163,7 +163,7 @@ function normalizeProfileToWizardData(raw: any) {
     locationLandmark: raw.locationLandmark || raw.houseLocation || raw.landmark || '',
     hideMobile: raw.hideMobile ?? raw.hideMobileNo ?? true,
     hideAddress: raw.hideAddress ?? raw.hideHouseAddress ?? true,
-    hidePhoto: raw.hidePhoto ?? false,
+    hidePhoto: raw.hidePhoto ?? jathagam.hidePhoto ?? false,
 
     religion: raw.religion || 'Hindu',
     caste: raw.caste || '',

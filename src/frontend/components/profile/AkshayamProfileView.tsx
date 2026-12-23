@@ -62,12 +62,14 @@ export default function AkshayamProfileView({
   const [dataRequestStatus, setDataRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
   const [photoRequestStatus, setPhotoRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
   const [phoneRequestStatus, setPhoneRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
+  const [unlockedPhotoUrl, setUnlockedPhotoUrl] = useState<string | null>(null);
 
   // Check data request status
   React.useEffect(() => {
     setDataRequestStatus('NONE');
     setPhotoRequestStatus('NONE');
     setPhoneRequestStatus('NONE');
+    setUnlockedPhotoUrl(null);
 
     const targetDisplay = profile?.registrationId || profile?.displayId || profile?.refId || '';
     const targetId = profile?.id || '';
@@ -78,6 +80,9 @@ export default function AkshayamProfileView({
       const rType = String(match.requestType || 'BOTH').toUpperCase();
       if (rType === 'PHOTO' || rType === 'BOTH') {
         setPhotoRequestStatus(match.status);
+        if (match.status === 'ACCEPTED' && match.unlockedPhotoUrl) {
+          setUnlockedPhotoUrl(match.unlockedPhotoUrl);
+        }
       }
       if (rType === 'PHONE' || rType === 'BOTH') {
         setPhoneRequestStatus(match.status);
@@ -140,8 +145,37 @@ export default function AkshayamProfileView({
     return url;
   };
 
+  const isPhotoHidden = Boolean(
+    profile?.hidePhoto ??
+    profile?.jathagamData?.hidePhoto ??
+    profile?.privacySettings?.hidePhoto ??
+    false
+  );
+  const isOwnBiodata = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const userMob = (localStorage.getItem('namma_user_mobile') || '').replace(/\D/g, '').slice(-10);
+      const createdMob = String(profile?.profileCreatedBy || profile?.userContact?.mobile || '').replace(/\D/g, '').slice(-10);
+      if (userMob && createdMob && userMob === createdMob) return true;
+      const regs = JSON.parse(localStorage.getItem('namma_registrations') || '[]');
+      if (Array.isArray(regs)) {
+        const pDisp = String(profile?.displayId || profile?.registrationId || '').trim().toLowerCase();
+        const pId = String(profile?.id || '').trim().toLowerCase();
+        return regs.some((r: any) => {
+          const rDisp = String(r?.displayId || r?.registrationId || '').trim().toLowerCase();
+          const rId = String(r?.id || '').trim().toLowerCase();
+          return (pDisp && rDisp && pDisp === rDisp) || (pId && rId && pId === rId);
+        });
+      }
+    } catch { }
+    return false;
+  })();
+  const isPhotoAccessGranted = isOwnBiodata || photoRequestStatus === 'ACCEPTED' || dataRequestStatus === 'ACCEPTED';
+
   // Profile Photo
-  const rawPhoto = profile?.photoUrl || profile?.profilePhotoUrl || profile?.jathagamData?.photoUrl || null;
+  const rawPhoto = (isPhotoHidden && !isPhotoAccessGranted)
+    ? null
+    : (unlockedPhotoUrl || profile?.photoUrl || profile?.profilePhotoUrl || profile?.jathagamData?.photoUrl || null);
   const profilePhotoUrl = getDocumentViewerUrl(rawPhoto);
 
   // Verification Documents
@@ -1073,8 +1107,8 @@ export default function AkshayamProfileView({
                 )}
               </div>
 
-              {/* Photo Access Request Button (hidden on user's own profile) */}
-              {!isOwnProfile && (
+              {/* Photo Access Request Button (hidden on user's own profile or when photo is already visible) */}
+              {!isOwnProfile && (!profilePhotoUrl || (isPhotoHidden && photoRequestStatus === 'ACCEPTED')) && (
                 <div className="mt-2 text-center no-print">
                 {photoRequestStatus === 'ACCEPTED' ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300 px-2.5 py-1 rounded-full shadow-2xs">
