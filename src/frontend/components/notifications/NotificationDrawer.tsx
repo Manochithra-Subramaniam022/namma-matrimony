@@ -302,11 +302,6 @@ export default function NotificationDrawer({
                         <div className="min-w-0">
                           <h4 className="font-bold text-xs sm:text-sm text-gray-900 truncate">
                             {req.requesterName || 'பார்வையாளர்'}
-                            {req.requesterDisplayId && (
-                              <span className="font-mono text-primary font-bold ml-1 text-xs">
-                                ({req.requesterDisplayId})
-                              </span>
-                            )}
                           </h4>
                           <p className="text-[10px] text-gray-500 font-mono">
                             {req.requesterMobile}
